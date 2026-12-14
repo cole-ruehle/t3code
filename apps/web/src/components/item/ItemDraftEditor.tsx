@@ -66,8 +66,9 @@ export function ItemDraftEditor(props: {
     setDraft({ text: remote, synced: remote });
   }
   const id = ItemId.make(props.item.id);
+  const source = props.item.externalRef?.type;
   const sendable =
-    props.item.externalRef?.type === "slack" &&
+    (source === "slack" || source === "email") &&
     ITEM_TRANSITIONS.send[props.item.status] !== undefined;
 
   // A pending save still runs after the tab closes, so the last edit is kept.
@@ -133,7 +134,7 @@ export function ItemDraftEditor(props: {
         }}
         onBlur={() => void flush()}
       />
-      {MRKDWN.test(draft.text) ? <MrkdwnPreview text={draft.text} /> : null}
+      {source === "slack" && MRKDWN.test(draft.text) ? <MrkdwnPreview text={draft.text} /> : null}
       {sendable && !props.readOnly ? (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -154,6 +155,11 @@ export function ItemDraftEditor(props: {
               <T context="verb, write the draft again with an instruction">Redraft…</T>
             </Button>
           </div>
+          {source === "email" ? (
+            <p className="text-xs text-muted-foreground">
+              <T>Sends in the thread from your Gmail. Email can't be unsent, so there's no undo.</T>
+            </p>
+          ) : null}
           {instruction === null ? null : (
             <form onSubmit={(event) => void redraft(event)} className="flex gap-1.5">
               <Input

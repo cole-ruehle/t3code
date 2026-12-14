@@ -414,6 +414,10 @@
       "types": "./src/state/slack.ts",
       "default": "./src/state/slack.ts"
     },
+    "./state/email": {
+      "types": "./src/state/email.ts",
+      "default": "./src/state/email.ts"
+    },
     "./state/pull-requests": {
       "types": "./src/state/pullRequests.ts",
       "default": "./src/state/pullRequests.ts"

@@ -51,6 +51,7 @@ import { IssueService } from "../issue/IssueService.ts";
 import { ItemService } from "../items/ItemService.ts";
 import { ItemIntake } from "../comms/ItemIntake.ts";
 import { SlackReplies } from "../comms/slack/SlackReplies.ts";
+import { EmailReplies } from "../comms/email/EmailReplies.ts";
 import { PullRequestReviewGuideService } from "../pullRequest/PullRequestReviewGuideService.ts";
 import { PullRequestService } from "../pullRequest/PullRequestService.ts";
 import { ScheduledTaskService } from "../scheduledTasks/ScheduledTaskService.ts";
@@ -84,6 +85,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(ItemService)({}),
   Layer.mock(ItemIntake)({}),
   Layer.mock(SlackReplies)({}),
+  Layer.mock(EmailReplies)({}),
   Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "" }),
   Layer.mock(McpProviderSessions)({}),
   ThreadViewers.layer,

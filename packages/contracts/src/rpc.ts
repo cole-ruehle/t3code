@@ -518,6 +518,16 @@ import {
   SourceEventsSnapshot,
 } from "./slack.ts";
 import {
+  EmailAuthorization,
+  EmailAuthorizeInput,
+  EmailConnectInput,
+  EmailConnectionStatus,
+  EmailEmptyInput,
+  EmailError,
+  EmailThreadContext,
+  EmailThreadContextInput,
+} from "./email.ts";
+import {
   PresencePingInput,
   PresenceSetInput,
   PresenceState,
@@ -746,6 +756,14 @@ export const WS_METHODS = {
   slackSetWatch: "slack.setWatch",
   slackSampleEvent: "slack.sampleEvent",
   slackThreadContext: "slack.threadContext",
+
+  emailStatus: "email.status",
+  emailEvents: "email.events",
+  emailAuthorize: "email.authorize",
+  emailConnect: "email.connect",
+  emailDisconnect: "email.disconnect",
+  emailSampleEvent: "email.sampleEvent",
+  emailThreadContext: "email.threadContext",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2764,6 +2782,50 @@ const WsSlackThreadContextRpc = Rpc.make(WS_METHODS.slackThreadContext, {
   error: Schema.Union([SlackError, ItemError, EnvironmentAuthorizationError]),
 });
 
+const EmailRpcError = Schema.Union([EmailError, EnvironmentAuthorizationError]);
+
+const WsEmailStatusRpc = Rpc.make(WS_METHODS.emailStatus, {
+  payload: EmailEmptyInput,
+  success: EmailConnectionStatus,
+  error: EmailRpcError,
+  stream: true,
+});
+
+const WsEmailEventsRpc = Rpc.make(WS_METHODS.emailEvents, {
+  payload: EmailEmptyInput,
+  success: SourceEventsSnapshot,
+  error: EmailRpcError,
+  stream: true,
+});
+
+const WsEmailAuthorizeRpc = Rpc.make(WS_METHODS.emailAuthorize, {
+  payload: EmailAuthorizeInput,
+  success: EmailAuthorization,
+  error: EmailRpcError,
+});
+
+const WsEmailConnectRpc = Rpc.make(WS_METHODS.emailConnect, {
+  payload: EmailConnectInput,
+  success: EmailConnectionStatus,
+  error: EmailRpcError,
+});
+
+const WsEmailDisconnectRpc = Rpc.make(WS_METHODS.emailDisconnect, {
+  payload: EmailEmptyInput,
+  error: EmailRpcError,
+});
+
+const WsEmailSampleEventRpc = Rpc.make(WS_METHODS.emailSampleEvent, {
+  payload: EmailEmptyInput,
+  error: EmailRpcError,
+});
+
+const WsEmailThreadContextRpc = Rpc.make(WS_METHODS.emailThreadContext, {
+  payload: EmailThreadContextInput,
+  success: EmailThreadContext,
+  error: Schema.Union([EmailError, ItemError, EnvironmentAuthorizationError]),
+});
+
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
   payload: PresenceSubscribeInput,
   success: PresenceState,
@@ -2989,6 +3051,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsSlackSetWatchRpc,
   WsSlackSampleEventRpc,
   WsSlackThreadContextRpc,
+  WsEmailStatusRpc,
+  WsEmailEventsRpc,
+  WsEmailAuthorizeRpc,
+  WsEmailConnectRpc,
+  WsEmailDisconnectRpc,
+  WsEmailSampleEventRpc,
+  WsEmailThreadContextRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

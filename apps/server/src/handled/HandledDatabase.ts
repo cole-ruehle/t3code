@@ -13,6 +13,7 @@ import Migration0003 from "./migrations/003_ItemFlag.ts";
 import Migration0004 from "./migrations/004_Permissions.ts";
 import Migration0005 from "./migrations/005_Sources.ts";
 import Migration0006 from "./migrations/006_ItemEventDetail.ts";
+import Migration0007 from "./migrations/007_Email.ts";
 
 // Fork-owned tables live in their own file with their own migration list: upstream's migrator
 // refuses databases that recorded migration ids it doesn't know, and fork ids would collide with
@@ -24,6 +25,7 @@ const migrations = Migrator.fromRecord({
   "4_Permissions": Migration0004,
   "5_Sources": Migration0005,
   "6_ItemEventDetail": Migration0006,
+  "7_Email": Migration0007,
 });
 
 export class HandledDatabase extends Context.Service<

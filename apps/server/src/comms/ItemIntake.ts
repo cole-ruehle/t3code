@@ -28,8 +28,10 @@ export interface IntakeEvent extends IntakeContext {
   /** The source's id for the message in its event log. */
   readonly logRef: string;
   readonly who: string;
-  /** Where, such as `#infra`; null for direct messages. */
+  /** Where, such as `#infra` or an email's subject; null for direct messages. */
   readonly where: string | null;
+  /** What the Item's title leads with after the sender; the newest message's text when absent. */
+  readonly headline?: string;
   readonly externalRef: ItemExternalRef;
 }
 
@@ -105,7 +107,11 @@ const make = Effect.gen(function* () {
         });
       const base = {
         source: event.source,
-        title: ItemService.clipTitle(latest === "" ? event.who : `${event.who}: ${latest}`),
+        title: ItemService.clipTitle(
+          (event.headline ?? latest) === ""
+            ? event.who
+            : `${event.who}: ${event.headline ?? latest}`,
+        ),
         externalRef: event.externalRef,
       };
       const known = yield* drafter.projects;

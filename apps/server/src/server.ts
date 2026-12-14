@@ -49,6 +49,8 @@ import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
 import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as SlackConnection from "./comms/slack/SlackConnection.ts";
 import * as SlackReplies from "./comms/slack/SlackReplies.ts";
+import * as EmailConnection from "./comms/email/EmailConnection.ts";
+import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as IntakeAgents from "./comms/IntakeAgents.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
@@ -813,10 +815,16 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.provide(ItemThreadReactor.layer),
     Layer.provideMerge(PermissionPolicy.layer.pipe(Layer.provide(Scheduler.layer))),
     Layer.provideMerge(PermissionReview.layer),
-    // Slack replies triage into Items and can start tasks through the launcher below.
+    // Slack and email replies triage into Items and can start tasks through the launcher below.
     Layer.provideMerge(
       SlackReplies.layer.pipe(
         Layer.provideMerge(SlackConnection.layer),
+        Layer.provide(IntakeAgents.layer),
+      ),
+    ),
+    Layer.provideMerge(
+      EmailReplies.layer.pipe(
+        Layer.provideMerge(EmailConnection.layer),
         Layer.provide(IntakeAgents.layer),
       ),
     ),

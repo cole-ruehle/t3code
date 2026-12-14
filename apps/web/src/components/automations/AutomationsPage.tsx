@@ -9,6 +9,7 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadc
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { PermissionRulesTable } from "./PermissionRulesTable";
+import { EmailSourceCard } from "./EmailSourceCard";
 import { SlackSourceCard } from "./SlackSourceCard";
 
 type AutomationsTab = "sources" | "rules";
@@ -63,7 +64,10 @@ export function AutomationsPage() {
             </Tab>
           </div>
           {environmentId === null ? null : tab === "sources" ? (
-            <SlackSourceCard environmentId={environmentId} />
+            <>
+              <SlackSourceCard environmentId={environmentId} />
+              <EmailSourceCard environmentId={environmentId} />
+            </>
           ) : (
             <PermissionRulesTable environmentId={environmentId} />
           )}

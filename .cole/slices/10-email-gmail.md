@@ -1,7 +1,7 @@
 # 10 · email-gmail
 
 Created: 2026-12-13
-Modified: 2026-12-13
+Modified: 2026-12-14
 
 Connect Gmail. Direct emails that need a reply become `reply` Items through the same `ItemIntake`, and each draft is mirrored as a real Gmail draft in the thread.
 
@@ -20,24 +20,27 @@ See [email.md](../email.md).
 
 ## Technical requirements
 
-- Contracts: `EmailAccount`, RPCs `email.connect`, `email.disconnect`, `email.status`, `email.threadContext`.
-- Table `email_cursor (account, historyId)`. Dedupe by `messageId` in `source_events`.
+- Contracts: `EmailAccount`, RPCs `email.authorize` (returns Google's consent URL), `email.connect` (the pasted-back loopback address, or the sample inbox), `email.disconnect`, `email.status`, `email.events`, `email.sampleEvent` (dev), `email.threadContext`.
+- Table `email_cursor (account, historyId)`, and `email_drafts (item_id, draft_id, revision)` for the mirrored draft. Dedupe by `messageId` in `source_events`.
+- Send goes through `items.act` `send`, dispatched by the Item's source. Gmail can't unsend, so email replies have no Undo.
+- Dev builds can pick "Use sample data": a stub inbox with a direct question, a newsletter, a Promotions mail, a GitHub notification, a no-reply sender, and a thread whose mirrored draft it "sends from Gmail" at the next poll.
 - MCP `email_thread_read`. `propose_draft` is shared with Slack.
 - `ItemContext` for email: subject, from/to/cc, the messages (quoted text collapsed), and attachment chips (names only).
 - Automations → Sources: a Gmail card (connect, status, 24h counts, events log).
 
 ## Files
 
-| Change | Path                                                                                                                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| add    | `packages/comm-email/{package.json,tsconfig.json,src/index.ts,src/EmailProvider.ts,src/gmail.ts,src/dropRules.ts,src/mime.ts}` + tests |
-| modify | `apps/server/package.json`                                                                                                             |
-| add    | `packages/contracts/src/email.ts`; modify `rpc.ts`, `clientRpcPermissions.ts`                                                          |
-| add    | `apps/server/src/handled/migrations/005_Email.ts`                                                                                      |
-| add    | `apps/server/src/comms/email/{EmailConnection.ts,EmailIntake.ts}`                                                                      |
-| modify | `apps/server/src/comms/ItemIntake.ts` (email source), `apps/server/src/mcp/toolkits/comms/*`                                           |
-| add    | `apps/web/src/components/automations/EmailSourceCard.tsx`, `apps/web/src/components/item/context/EmailThreadContext.tsx`               |
-| modify | `apps/web/src/i18n/translations/*.json`                                                                                                |
+| Change | Path                                                                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| add    | `packages/comm-email/{package.json,tsconfig.json,src/index.ts,src/EmailProvider.ts,src/gmail.ts,src/dropRules.ts,src/mime.ts,src/stub.ts}` + tests |
+| modify | `apps/server/package.json`                                                                                                                         |
+| add    | `packages/contracts/src/email.ts`; modify `rpc.ts`, `clientRpcPermissions.ts`                                                                      |
+| add    | `apps/server/src/handled/migrations/007_Email.ts`                                                                                                  |
+| add    | `apps/server/src/comms/email/{EmailConnection.ts,EmailIntake.ts,EmailReplies.ts}` + test                                                           |
+| modify | `apps/server/src/comms/ItemIntake.ts` (email source), `apps/server/src/mcp/toolkits/comms/*`                                                       |
+| add    | `apps/web/src/components/automations/{EmailSourceCard,EmailConnectWizard}.tsx`, `apps/web/src/components/item/context/EmailThreadContext.tsx`      |
+| add    | `packages/client-runtime/src/state/email.ts`, `apps/web/src/state/email.ts`                                                                        |
+| modify | `apps/web/src/i18n/translations/*.json`                                                                                                            |
 
 ```mermaid
 sequenceDiagram

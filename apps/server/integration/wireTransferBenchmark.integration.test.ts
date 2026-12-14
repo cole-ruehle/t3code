@@ -193,6 +193,8 @@ import * as PermissionPolicy from "../src/permissions/PermissionPolicy.ts";
 import * as PermissionReview from "../src/permissions/PermissionReview.ts";
 import * as SlackConnection from "../src/comms/slack/SlackConnection.ts";
 import * as SlackReplies from "../src/comms/slack/SlackReplies.ts";
+import * as EmailConnection from "../src/comms/email/EmailConnection.ts";
+import * as EmailReplies from "../src/comms/email/EmailReplies.ts";
 import * as SecretCheck from "../src/secrets/SecretCheck.ts";
 import * as SecretRequests from "../src/secrets/SecretRequests.ts";
 import * as ServerLifecycleEvents from "../src/serverLifecycleEvents.ts";
@@ -1393,6 +1395,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(PermissionReview.PermissionReview)({}),
         Layer.mock(SlackConnection.SlackConnection)({}),
         Layer.mock(SlackReplies.SlackReplies)({}),
+        Layer.mock(EmailConnection.EmailConnection)({}),
+        Layer.mock(EmailReplies.EmailReplies)({}),
         Workflows.layerDisabled,
         Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),

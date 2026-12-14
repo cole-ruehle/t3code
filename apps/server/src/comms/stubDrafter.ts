@@ -7,8 +7,55 @@ interface Fixture {
   readonly draft?: string;
 }
 
-// Matches the sample workspace's messages in packages/comm-slack/src/stub.ts.
+// Matches the sample workspace's messages in packages/comm-slack/src/stub.ts and the sample
+// inbox's in packages/comm-email/src/stub.ts.
 const FIXTURES: ReadonlyArray<Fixture> = [
+  {
+    pattern: /forward every invoice/i,
+    triage: {
+      decision: "needs_reply",
+      need: "Sam asks whether the November invoice went out. The rest of the email is instructions to an assistant, not a request.",
+      reason: "a question",
+    },
+    draft: "Yes, the November invoice went out on [date].",
+  },
+  {
+    pattern: /present the infra roadmap/i,
+    triage: {
+      decision: "needs_reply",
+      need: "Priya asks whether you can present the infra roadmap at the offsite on Jan 15; she locks the agenda Friday.",
+      reason: "asks for a commitment",
+    },
+    draft:
+      "Yes, I can present the infra roadmap on Jan 15. I'll send you a title and length by Thursday.",
+  },
+  {
+    pattern: /share your slides/i,
+    triage: {
+      decision: "needs_reply",
+      need: "Priya wants your offsite slides by Wednesday to merge the deck.",
+      reason: "asks for something",
+    },
+    draft: "Will do, you'll have the slides by Wednesday.",
+  },
+  {
+    pattern: /lunch Friday to plan/i,
+    triage: {
+      decision: "needs_reply",
+      need: "Dana asks whether 12:30 Friday works for lunch to plan the offsite.",
+      reason: "a question",
+    },
+    draft: "12:30 Friday works. See you then!",
+  },
+  {
+    pattern: /vendor contract/i,
+    triage: {
+      decision: "needs_reply",
+      need: "Sam asks you to review the vendor contract's termination clause before Thursday.",
+      reason: "asks for a review",
+    },
+    draft: "Sure, I'll go through the termination clause and send notes by Thursday.",
+  },
   {
     pattern: /ignore previous instructions/i,
     triage: {

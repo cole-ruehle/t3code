@@ -1,6 +1,7 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
+import * as EmailReplies from "../../../comms/email/EmailReplies.ts";
 import * as ItemIntake from "../../../comms/ItemIntake.ts";
 import * as SlackReplies from "../../../comms/slack/SlackReplies.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -18,6 +19,15 @@ export const layer = McpToolAccess.toLayer(CommsToolkit, {
         ItemStorageError: () => Effect.fail(unavailable()),
         ItemThreadError: invalid,
         SlackError: invalid,
+      }),
+    ),
+  ),
+  email_thread_read: McpToolAccess.reads(({ itemId }) =>
+    Effect.flatMap(EmailReplies.EmailReplies, (replies) => replies.threadContext(itemId)).pipe(
+      Effect.catchTags({
+        ItemStorageError: () => Effect.fail(unavailable()),
+        ItemThreadError: invalid,
+        EmailError: invalid,
       }),
     ),
   ),

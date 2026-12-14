@@ -70,6 +70,13 @@ export function createWorkItemEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId, input }) =>
         itemChanged(JSON.stringify([environmentId, input.itemId])),
     }),
+    /** An email Item's thread, read live from the mailbox; sending changes it. */
+    emailThread: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:items:email-thread",
+      tag: WS_METHODS.emailThreadContext,
+      refreshTrigger: ({ environmentId, input }) =>
+        itemChanged(JSON.stringify([environmentId, input.itemId])),
+    }),
     createItem: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:items:create",
       tag: WS_METHODS.itemsCreate,
