@@ -402,6 +402,10 @@
       "types": "./src/state/workItems.ts",
       "default": "./src/state/workItems.ts"
     },
+    "./state/presence": {
+      "types": "./src/state/presence.ts",
+      "default": "./src/state/presence.ts"
+    },
     "./state/pull-requests": {
       "types": "./src/state/pullRequests.ts",
       "default": "./src/state/pullRequests.ts"

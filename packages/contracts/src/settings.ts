@@ -155,6 +155,11 @@ export const DEFAULT_SNOOZE_PRESETS: ReadonlyArray<SnoozePresetSetting> = [
 
 export const MIN_GLASS_OPACITY = 40;
 export const MAX_GLASS_OPACITY = 100;
+export const AwayIdleMinutes = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 240 }));
+export const KeepAwakeBatteryFloor = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: 100 }),
+);
+
 export const GlassOpacity = Schema.Int.check(
   Schema.isBetween({
     minimum: MIN_GLASS_OPACITY,
@@ -1484,6 +1489,10 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Holds an OS sleep inhibitor while any run is active; closing a laptop lid still sleeps it. */
   keepAwakeWhileAgentsWork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Minutes without input from any client before this host counts as Away. */
+  awayIdleMinutes: AwayIdleMinutes.pipe(Schema.withDecodingDefault(Effect.succeed(10))),
+  /** On battery, keep-awake lets the computer sleep once the charge reaches this percent. */
+  keepAwakeBatteryFloor: KeepAwakeBatteryFloor.pipe(Schema.withDecodingDefault(Effect.succeed(20))),
   /** New T3 Connect device keys wait for approval from someone already trusted here. */
   requireConnectDeviceApproval: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -2239,6 +2248,8 @@ export const ServerSettingsPatch = Schema.Struct({
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
+  awayIdleMinutes: Schema.optionalKey(AwayIdleMinutes),
+  keepAwakeBatteryFloor: Schema.optionalKey(KeepAwakeBatteryFloor),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   enablePreviewTunnel: Schema.optionalKey(Schema.Boolean),

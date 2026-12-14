@@ -164,6 +164,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as ItemService from "./items/ItemService.ts";
+import * as PresenceService from "./presence/PresenceService.ts";
 import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
@@ -2119,6 +2120,7 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const items = yield* ItemService.ItemService;
+      const presence = yield* PresenceService.PresenceService;
       const itemTasks = yield* ItemTaskLauncher.ItemTaskLauncher;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -3285,6 +3287,9 @@ export const layerWsRpc = (
               return items.transition(id, action, "user");
           }
         },
+        [WS_METHODS.presenceSubscribe]: (_input) => presence.changes,
+        [WS_METHODS.presencePing]: (_input) => presence.ping,
+        [WS_METHODS.presenceSet]: (input) => presence.set(input.away),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
           scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),

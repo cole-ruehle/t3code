@@ -18,6 +18,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { getClientSettings } from "~/hooks/useSettings";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { readProjects } from "~/state/entities";
+import { usePrimaryPresence } from "~/state/presence";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useEnvironmentItems, workItemEnvironment } from "~/state/workItems";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
@@ -48,7 +49,13 @@ export function HomePage() {
   const openItem = useOpenItem();
   const panel = useHomePanelState();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const { needsYou, handled, inMotion, comingUp } = partitionHomeItems(items, now);
+  const presence = usePrimaryPresence()?.state;
+  const leftAt = presence?.away ? presence.since : presence?.leftAt;
+  const { needsYou, handled, inMotion, comingUp } = partitionHomeItems(
+    items,
+    now,
+    leftAt ? Date.parse(leftAt) : undefined,
+  );
   const timeLabel = (iso: string) => (
     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
       {formatRelativeTimeLabel(iso, now, resolve)}
@@ -115,7 +122,7 @@ export function HomePage() {
                 <HomeSection title={gt`Handled`}>
                   {handled.length === 0 ? (
                     <HomeSectionEmpty>
-                      <T>Nothing handled today.</T>
+                      <T>Nothing handled since you left.</T>
                     </HomeSectionEmpty>
                   ) : (
                     handled.map((item) => (

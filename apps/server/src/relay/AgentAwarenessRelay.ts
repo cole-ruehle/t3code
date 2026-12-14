@@ -3,6 +3,8 @@ import type { AgentAwarenessThread } from "../orchestration-v2/ProjectionStore.t
 import {
   isListedThreadLineage,
   type EnvironmentId,
+  type ItemId,
+  type ItemStatus,
   type OrchestrationV2DomainEvent,
   type Project,
   type ThreadId,
@@ -52,8 +54,10 @@ import {
 } from "../cloud/config.ts";
 import { EnvironmentSigningKey } from "../cloud/environmentKeys.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ItemService from "../items/ItemService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
+import * as PresenceService from "../presence/PresenceService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { forkParked } from "../serverActivation.ts";
 
@@ -397,6 +401,36 @@ function snoozedCompletion(
   return isSnoozed(thread, completedAt);
 }
 
+interface ItemWait {
+  readonly need: string;
+  readonly at: string;
+  /** False once the Item no longer needs me; the finished run's card then clears. */
+  readonly open: boolean;
+}
+
+/**
+ * There is no Item notification kind on the relay yet, so an Item that needs me while Away
+ * shows as its primary thread's input wait, but only over a finished run, which alerts anyway.
+ */
+function withItemWait(
+  snapshot: ReturnType<typeof resolveAgentAwarenessRelayPublishSnapshot>,
+  wait: ItemWait,
+): ReturnType<typeof resolveAgentAwarenessRelayPublishSnapshot> | null {
+  const state = snapshot.state;
+  if (state?.phase !== "completed" && state?.phase !== "failed") return null;
+  if (!wait.open) return { ...snapshot, state: null };
+  return {
+    ...snapshot,
+    state: sanitizeRelayAgentActivityState({
+      ...state,
+      phase: "waiting_for_input",
+      headline: "Needs you",
+      detail: wait.need,
+      updatedAt: wait.at,
+    }),
+  };
+}
+
 function terminalWorkSinceStart(thread: AgentAwarenessThread, startedAt: number): boolean {
   return (
     thread.latestRunCompletedAt != null &&
@@ -442,6 +476,8 @@ export const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
   const signingKey = yield* EnvironmentSigningKey;
+  const items = yield* ItemService.ItemService;
+  const presence = yield* PresenceService.PresenceService;
   const scope = yield* Effect.scope;
   const startedAt = (yield* DateTime.now).epochMilliseconds;
   const catchUpRequests = yield* Queue.dropping<void>(1);
@@ -459,6 +495,7 @@ export const make = Effect.gen(function* () {
   // its first alert time through parent renames, relinks and the parent's own requests.
   const childAlertByThread = new Map<ThreadId, SubagentAlert>();
   const subagentRequests = new Map<ThreadId, SubagentRequest>();
+  const itemWaitByThread = new Map<ThreadId, ItemWait>();
 
   const readSecretString = (name: string) =>
     secrets
@@ -658,12 +695,17 @@ export const make = Effect.gen(function* () {
     const project = Option.isSome(thread)
       ? yield* projects.getById(thread.value.projectId)
       : Option.none<Project>();
-    const snapshot = resolveAgentAwarenessRelayPublishSnapshot({
+    const threadSnapshot = resolveAgentAwarenessRelayPublishSnapshot({
       environmentId,
       thread,
       project,
       pendingSubagentRequest: yield* currentSubagentRequestFor(threadId),
     });
+    const itemWait = itemWaitByThread.get(threadId);
+    const itemSnapshot = itemWait ? withItemWait(threadSnapshot, itemWait) : null;
+    // A new run, or a thread with nothing to show, ends the Item's wait.
+    if (itemSnapshot === null) itemWaitByThread.delete(threadId);
+    const snapshot = itemSnapshot ?? threadSnapshot;
     const publishIdentity = agentAwarenessPublishIdentity(snapshot.state, snapshot.subagentWait);
     const publishedStateByThread = yield* Ref.get(publishedStateByThreadRef);
     if (
@@ -1107,6 +1149,41 @@ export const make = Effect.gen(function* () {
                 cause: Cause.pretty(cause),
               }),
             ),
+          ),
+        ),
+      );
+      // Decisions are left out: their thread already alerts with the request itself.
+      const itemStatuses = new Map<ItemId, ItemStatus>();
+      yield* forkParked(
+        Stream.runForEach(items.subscribe(), (event) =>
+          Effect.gen(function* () {
+            if (event.type === "snapshot") {
+              for (const item of event.items) itemStatuses.set(item.id, item.status);
+              return;
+            }
+            const { item } = event;
+            const previous = itemStatuses.get(item.id);
+            itemStatuses.set(item.id, item.status);
+            const threadId = item.threadIds[0];
+            if (threadId === undefined || item.kind === "decision") return;
+            const wait = itemWaitByThread.get(threadId);
+            if (item.status === "needs_you" && previous !== "needs_you") {
+              if (!(yield* presence.current).away) return;
+              itemWaitByThread.set(threadId, {
+                need: item.need ?? item.title,
+                at: item.updatedAt,
+                open: true,
+              });
+            } else if (item.status !== "needs_you" && wait?.open === true) {
+              itemWaitByThread.set(threadId, { ...wait, open: false });
+            } else {
+              return;
+            }
+            yield* enqueueThreadPublish(threadId);
+          }),
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("agent activity Item stream failed", { cause: Cause.pretty(cause) }),
           ),
         ),
       );

@@ -37,6 +37,8 @@ import {
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ItemService from "../items/ItemService.ts";
+import * as PresenceService from "../presence/PresenceService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as AgentAwarenessRelay from "./AgentAwarenessRelay.ts";
@@ -339,6 +341,21 @@ const makeTestRelay = Effect.fnUntraced(function* (
     Effect.provide(FetchHttpClient.layer),
     Effect.provideService(FetchHttpClient.Fetch, fetch),
     Effect.provide(NodeCrypto.layer),
+    Effect.provideService(ItemService.ItemService, {
+      subscribe: () => Stream.never,
+      list: unused,
+      get: unused,
+      create: unused,
+      transition: unused,
+      linkedTo: unused,
+      editDraft: unused,
+    }),
+    Effect.provideService(PresenceService.PresenceService, {
+      current: unused(),
+      changes: Stream.never,
+      ping: unused(),
+      set: unused,
+    }),
   );
   return {
     relay,

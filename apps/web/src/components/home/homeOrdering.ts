@@ -26,8 +26,15 @@ const byWake = (left: HomeItem, right: HomeItem) =>
   Date.parse(left.snoozedUntil ?? left.updatedAt) -
   Date.parse(right.snoozedUntil ?? right.updatedAt);
 
-/** Home's sections. Needs you waits longest first within a kind, so nothing sinks. */
-export function partitionHomeItems<Item extends HomeItem>(items: ReadonlyArray<Item>, now: number) {
+/**
+ * Home's sections. Needs you waits longest first within a kind, so nothing sinks. Handled starts
+ * when I last left, or a day ago when the server can't say.
+ */
+export function partitionHomeItems<Item extends HomeItem>(
+  items: ReadonlyArray<Item>,
+  now: number,
+  handledSince = now - HANDLED_WINDOW_MS,
+) {
   const needsYou: Item[] = [];
   const inMotion: Item[] = [];
   const comingUp: Item[] = [];
@@ -45,7 +52,7 @@ export function partitionHomeItems<Item extends HomeItem>(items: ReadonlyArray<I
         comingUp.push(item);
         break;
       case "done":
-        if (now - Date.parse(item.updatedAt) < HANDLED_WINDOW_MS) handled.push(item);
+        if (Date.parse(item.updatedAt) > handledSince) handled.push(item);
         break;
       case "dismissed":
       case "dropped":

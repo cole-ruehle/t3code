@@ -11,14 +11,17 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts";
+import type { ItemStatus, OrchestrationV2DomainEvent } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
+import * as ItemService from "../items/ItemService.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import * as PresenceService from "../presence/PresenceService.ts";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
 import { forkParked } from "../serverActivation.ts";
 import * as Settings from "../serverSettings.ts";
+import * as HostPowerMonitor from "./HostPowerMonitor.ts";
 
 // Bridges gaps between back-to-back runs, so a long-idle machine does not sleep mid-queue.
 const RELEASE_GRACE = Duration.seconds(60);
@@ -211,6 +214,29 @@ export const hasActiveWork = Effect.gen(function* () {
   return rows[0]?.active === 1;
 });
 
+// While a hold is wanted on battery, how often the charge is re-read against the floor.
+const BATTERY_CHECK_INTERVAL = Duration.minutes(2);
+
+/** The charge while running on battery; null on AC power or when the platform can't say. */
+const readDischargingPercent = Effect.fnUntraced(function* (platform: NodeJS.Platform) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  if (platform === "darwin") {
+    const output = yield* spawner.string(ChildProcess.make("pmset", ["-g", "batt"]));
+    const percent = /(\d+)%/.exec(output)?.[1];
+    return output.includes("'Battery Power'") && percent !== undefined ? Number(percent) : null;
+  }
+  if (platform === "linux") {
+    const root = "/sys/class/power_supply";
+    const battery = (yield* fileSystem.readDirectory(root)).find((name) => name.startsWith("BAT"));
+    if (battery === undefined) return null;
+    const status = yield* fileSystem.readFileString(`${root}/${battery}/status`);
+    if (status.trim() !== "Discharging") return null;
+    return Number((yield* fileSystem.readFileString(`${root}/${battery}/capacity`)).trim());
+  }
+  return null;
+});
+
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const platform = yield* HostProcess.Platform;
@@ -268,6 +294,73 @@ export const layer = Layer.effectDiscard(
       }),
     );
 
+    // Away, an Item an agent is working on keeps the computer up even while its run waits on a
+    // person (spec §7); the floor still lets a laptop on battery sleep.
+    const presence = yield* PresenceService.PresenceService;
+    const items = yield* ItemService.ItemService;
+    const hostPower = yield* HostPowerMonitor.HostPowerMonitor;
+    const away = presence.changes.pipe(
+      Stream.map((state) => state.away),
+      Stream.changes,
+    );
+    const itemsWorking = items.subscribe().pipe(
+      Stream.scan(
+        () => new Map<string, ItemStatus>(),
+        (statuses, event) => {
+          const next =
+            event.type === "snapshot" ? new Map<string, ItemStatus>() : new Map(statuses);
+          for (const item of event.type === "snapshot" ? event.items : [event.item]) {
+            next.set(item.id, item.status);
+          }
+          return next;
+        },
+      ),
+      Stream.map((statuses) => [...statuses.values()].includes("working")),
+      Stream.changes,
+      Stream.tapCause((cause) => Effect.logWarning("keep-awake Item stream failed", { cause })),
+      Stream.retry(backoff),
+    );
+    const batteryFloor = Stream.unwrap(
+      Effect.gen(function* () {
+        const changes = yield* settings.subscribeChanges;
+        const current = yield* settings.getSettings.pipe(
+          Effect.map((value) => value.keepAwakeBatteryFloor),
+          Effect.orElseSucceed(() => 20),
+        );
+        return Stream.concat(
+          Stream.succeed(current),
+          Stream.map(changes, (value) => value.keepAwakeBatteryFloor),
+        );
+      }),
+    );
+    const onAcPower = Stream.concat(
+      Stream.fromEffect(hostPower.snapshot),
+      hostPower.streamChanges,
+    ).pipe(
+      Stream.map((snapshot) => snapshot.onBattery === "false"),
+      Stream.changes,
+    );
+    // Only polls while a hold is wanted and the host might be on battery.
+    const aboveBatteryFloor = Stream.zipLatest(batteryFloor, onAcPower).pipe(
+      Stream.switchMap(([floor, onAc]) =>
+        onAc || floor === 0
+          ? Stream.succeed(true)
+          : Stream.fromEffect(
+              readDischargingPercent(platform).pipe(
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                Effect.map((percent) => percent === null || percent > floor),
+                Effect.orElseSucceed(() => true),
+              ),
+            ).pipe(Stream.repeat(Schedule.spaced(BATTERY_CHECK_INTERVAL))),
+      ),
+    );
+    const wanted = Stream.zipLatestAll(enabled, active, away, itemsWorking).pipe(
+      Stream.map(([on, busy, isAway, working]) => on && (busy || (isAway && working))),
+      Stream.changes,
+      Stream.switchMap((on) => (on ? aboveBatteryFloor : Stream.succeed(false))),
+    );
+
     const holdOnce = Effect.gen(function* () {
       const child = yield* spawner.spawn(
         ChildProcess.make(command.command, command.args, {
@@ -310,10 +403,9 @@ export const layer = Layer.effectDiscard(
     );
 
     yield* forkParked(
-      holdWhileWanted(
-        Stream.zipLatestWith(enabled, active, (on, busy) => on && busy),
-        hold,
-      ).pipe(Effect.catchCause((cause) => Effect.logWarning("keep-awake stopped", { cause }))),
+      holdWhileWanted(wanted, hold).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("keep-awake stopped", { cause })),
+      ),
     );
   }),
 );

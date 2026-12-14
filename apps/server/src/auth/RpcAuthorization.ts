@@ -146,6 +146,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.itemsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.itemsGet]: AuthOrchestrationReadScope,
+  [WS_METHODS.presenceSubscribe]: AuthOrchestrationReadScope,
+  // Like client activity reports: any client that reads threads shows the person is here.
+  [WS_METHODS.presencePing]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsCounts]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,

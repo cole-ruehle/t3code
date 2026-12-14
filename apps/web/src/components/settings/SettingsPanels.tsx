@@ -107,6 +107,8 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
+import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
+import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
@@ -649,6 +651,12 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt`Keep awake while agents work`]
       : []),
+    ...(settings.keepAwakeBatteryFloor !== DEFAULT_UNIFIED_SETTINGS.keepAwakeBatteryFloor
+      ? [gt`Battery floor`]
+      : []),
+    ...(settings.awayIdleMinutes !== DEFAULT_UNIFIED_SETTINGS.awayIdleMinutes
+      ? [gt`Away after`]
+      : []),
     ...(settings.defaultThreadEnvMode !== DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode
       ? [gt`New thread mode`]
       : []),
@@ -780,6 +788,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
+      keepAwakeBatteryFloor: DEFAULT_UNIFIED_SETTINGS.keepAwakeBatteryFloor,
+      awayIdleMinutes: DEFAULT_UNIFIED_SETTINGS.awayIdleMinutes,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
       providerHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
@@ -2571,6 +2581,58 @@ export function MaintenanceSettingsPanel() {
             />
           }
         />
+        <SettingsRow
+          serverScoped
+          settingKeys={["keepAwakeBatteryFloor"]}
+          {...setting("keep-awake-battery-floor")}
+          description={gt`On battery, let the computer sleep once the charge falls to this percent, even while agents work.`}
+          resetAction={
+            settings.keepAwakeBatteryFloor !== DEFAULT_UNIFIED_SETTINGS.keepAwakeBatteryFloor ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset battery floor to default`}
+                onClick={() =>
+                  updateSettings({
+                    keepAwakeBatteryFloor: DEFAULT_UNIFIED_SETTINGS.keepAwakeBatteryFloor,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <SettingNumberField
+              value={settings.keepAwakeBatteryFloor}
+              min={0}
+              max={100}
+              aria-label={gt`Battery floor percent`}
+              onCommit={(keepAwakeBatteryFloor) => updateSettings({ keepAwakeBatteryFloor })}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["awayIdleMinutes"]}
+          {...setting("away-idle-minutes")}
+          description={gt`Count as Away after this many minutes without using T3 Code. Locking the screen counts as Away right away. While Away, the computer stays awake for Items agents are working on.`}
+          resetAction={
+            settings.awayIdleMinutes !== DEFAULT_UNIFIED_SETTINGS.awayIdleMinutes ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset Away after to default`}
+                onClick={() =>
+                  updateSettings({ awayIdleMinutes: DEFAULT_UNIFIED_SETTINGS.awayIdleMinutes })
+                }
+              />
+            ) : null
+          }
+          control={
+            <SettingNumberField
+              value={settings.awayIdleMinutes}
+              min={1}
+              max={240}
+              aria-label={gt`Minutes before Away`}
+              onCommit={(awayIdleMinutes) => updateSettings({ awayIdleMinutes })}
+            />
+          }
+        />
       </SettingsSection>
 
       <StorageCleanupSections />
@@ -2693,5 +2755,40 @@ export function AboutSettingsPanel() {
         />
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+const NO_GROUPING: Intl.NumberFormatOptions = { useGrouping: false };
+
+function SettingNumberField({
+  value,
+  min,
+  max,
+  onCommit,
+  "aria-label": ariaLabel,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (value: number) => void;
+  "aria-label": string;
+}) {
+  return (
+    <NumberField
+      value={value}
+      min={min}
+      max={max}
+      step={1}
+      format={NO_GROUPING}
+      size="sm"
+      className="w-20"
+      onValueCommitted={(next) => {
+        if (next !== null && next !== value) onCommit(Math.round(next));
+      }}
+    >
+      <NumberFieldGroup>
+        <NumberFieldInput aria-label={ariaLabel} onKeyDown={commitNumberFieldOnEnter} />
+      </NumberFieldGroup>
+    </NumberField>
   );
 }

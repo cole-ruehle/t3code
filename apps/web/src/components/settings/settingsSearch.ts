@@ -982,6 +982,20 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("caffeinate sleep prevent stay awake power laptop lid inhibit")],
   },
   {
+    id: "keep-awake-battery-floor",
+    title: msg("Battery floor"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [msg("battery percent charge sleep keep awake laptop power")],
+  },
+  {
+    id: "away-idle-minutes",
+    title: msg("Away after"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [msg("away here presence idle lock screen minutes notifications")],
+  },
+  {
     id: "background-activity",
     title: msg("Background activity"),
     to: "/settings/maintenance",

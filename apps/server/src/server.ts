@@ -41,6 +41,7 @@ import * as KeepAwake from "./background/KeepAwake.ts";
 import * as ServerConfig from "./config.ts";
 import * as HandledDatabase from "./handled/HandledDatabase.ts";
 import * as ItemService from "./items/ItemService.ts";
+import * as PresenceService from "./presence/PresenceService.ts";
 import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
 import * as ItemThreadReactor from "./items/ItemThreadReactor.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
@@ -779,6 +780,12 @@ const layerServerRestart = Layer.effect(
   }),
 );
 
+// Keep-awake and the relay read Items and presence beside the reactors that write them.
+const layerItemsAndPresence = Layer.mergeAll(
+  ItemService.layer.pipe(Layer.provideMerge(HandledDatabase.layer), Layer.provide(Scheduler.layer)),
+  PresenceService.layer.pipe(Layer.provideMerge(layerHostPowerMonitor)),
+);
+
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
@@ -796,13 +803,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Effect.gen(function* () {
       yield* (yield* ItemThreadReactor.ItemThreadReactor).start();
     }),
-  ).pipe(
-    Layer.provide(ItemThreadReactor.layer),
-    Layer.provideMerge(ItemTaskLauncher.layer),
-    Layer.provideMerge(ItemService.layer),
-    Layer.provideMerge(HandledDatabase.layer),
-    Layer.provide(Scheduler.layer),
-  ),
+  ).pipe(Layer.provide(ItemThreadReactor.layer), Layer.provideMerge(ItemTaskLauncher.layer)),
   DelegatedTaskAnalytics.layer,
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -866,7 +867,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     }),
   ),
 ).pipe(
-  Layer.provideMerge(layerOrchestrationApplication),
+  Layer.provideMerge(Layer.merge(layerOrchestrationApplication, layerItemsAndPresence)),
   // One hub, which the feeders above and the workflow store inside the runtime publish to.
   Layer.provideMerge(MilestoneHub.layer),
   Layer.provideMerge(Layer.merge(layerTaskFolders, LayoutCommandApprovalWrites.layer)),

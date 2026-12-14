@@ -499,6 +499,12 @@ import {
   ItemStreamEvent,
   ItemSubscribeInput,
 } from "./items.ts";
+import {
+  PresencePingInput,
+  PresenceSetInput,
+  PresenceState,
+  PresenceSubscribeInput,
+} from "./presence.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -709,6 +715,10 @@ export const WS_METHODS = {
   itemsGet: "items.get",
   itemsCreate: "items.create",
   itemsAct: "items.act",
+
+  presenceSubscribe: "presence.subscribe",
+  presencePing: "presence.ping",
+  presenceSet: "presence.set",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
@@ -2654,6 +2664,23 @@ const WsItemsActRpc = Rpc.make(WS_METHODS.itemsAct, {
   error: ItemRpcError,
 });
 
+const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
+  payload: PresenceSubscribeInput,
+  success: PresenceState,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsPresencePingRpc = Rpc.make(WS_METHODS.presencePing, {
+  payload: PresencePingInput,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsPresenceSetRpc = Rpc.make(WS_METHODS.presenceSet, {
+  payload: PresenceSetInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2851,6 +2878,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsItemsGetRpc,
   WsItemsCreateRpc,
   WsItemsActRpc,
+  WsPresenceSubscribeRpc,
+  WsPresencePingRpc,
+  WsPresenceSetRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
