@@ -1,0 +1,47 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as Migrator from "effect/sql/Migrator";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+
+import * as ServerConfig from "../config.ts";
+import Migration0001 from "./migrations/001_Init.ts";
+
+// Fork-owned tables live in their own file with their own migration list: upstream's migrator
+// refuses databases that recorded migration ids it doesn't know, and fork ids would collide with
+// upstream's next ones.
+const migrations = Migrator.fromRecord({
+  "1_Init": Migration0001,
+});
+
+export class HandledDatabase extends Context.Service<
+  HandledDatabase,
+  { readonly sql: SqlClient.SqlClient }
+>()("t3/handled/HandledDatabase") {}
+
+const make = Effect.fn("HandledDatabase.make")(function* (filename: string) {
+  const services = yield* Layer.build(
+    NodeSqliteClient.layer({ filename, readerWorker: true, writerWorker: true }),
+  );
+  const sql = Context.get(services, SqlClient.SqlClient);
+  yield* Effect.gen(function* () {
+    yield* sql`PRAGMA busy_timeout = 5000;`;
+    yield* sql`PRAGMA foreign_keys = ON;`;
+    yield* sql`PRAGMA journal_mode = WAL;`;
+    yield* sql`PRAGMA synchronous = NORMAL;`;
+    yield* Migrator.make({})({ loader: migrations });
+  }).pipe(Effect.provideService(SqlClient.SqlClient, sql));
+  return { sql };
+});
+
+export const layerFromPath = (filename: string) => Layer.effect(HandledDatabase, make(filename));
+
+export const layer = Layer.unwrap(
+  Effect.gen(function* () {
+    const { stateDir } = yield* ServerConfig.ServerConfig;
+    const path = yield* Path.Path;
+    return layerFromPath(path.join(stateDir, "handled.sqlite"));
+  }),
+);

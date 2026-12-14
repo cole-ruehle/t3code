@@ -560,6 +560,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta folders project tree classic sidebar")],
   },
   {
+    id: "home-v2",
+    title: msg("Home"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta home items needs you inbox drafts away autonomous")],
+  },
+  {
     id: "thread-groups",
     title: msg("Thread groups"),
     to: "/settings/labs",

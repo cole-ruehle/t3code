@@ -119,6 +119,7 @@ function LabsSettings() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt`Beta`}>
+        <HomeV2Row />
         <BoringSidebarRow />
         <ThreadGroupsRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
@@ -133,6 +134,27 @@ function LabsSettings() {
         <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+function HomeV2Row() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("home-v2")}
+      devicePreference
+      description={gt`Open Home instead of a new thread: what needs you, what got handled, and what's still running.`}
+      control={
+        <Switch
+          checked={settings.homeV2Enabled}
+          onCheckedChange={(checked) => updateSettings({ homeV2Enabled: Boolean(checked) })}
+          aria-label={gt`Home`}
+        />
+      }
+    />
   );
 }
 
