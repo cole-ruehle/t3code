@@ -149,6 +149,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.emailDisconnect]: "email",
   [WS_METHODS.emailSampleEvent]: "email",
   [WS_METHODS.emailThreadContext]: "email",
+  [WS_METHODS.emailInviteContext]: "email",
   [WS_METHODS.presenceSubscribe]: "presence",
   [WS_METHODS.presencePing]: "presence",
   [WS_METHODS.presenceSet]: "presence",

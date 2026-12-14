@@ -36,6 +36,8 @@ function useReasonLabels(): Record<string, string> {
     drafted: gt`Reply drafted`,
     task: gt`Task started`,
     triage_failed: gt`Triage failed`,
+    invite: gt`Meeting invite`,
+    calendar_reply: gt`Calendar reply`,
     fyi: gt`FYI`,
     drop: gt`Not for you`,
   };

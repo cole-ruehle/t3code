@@ -20,6 +20,7 @@ const message = (fields: Partial<EmailMessage>): EmailMessage => ({
   headers: {},
   text: "Can you make it?",
   attachments: [],
+  calendar: null,
   ...fields,
 });
 

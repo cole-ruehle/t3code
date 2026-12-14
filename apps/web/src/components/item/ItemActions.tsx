@@ -97,8 +97,9 @@ export function ItemActions(props: {
         <T context="verb, bring back a dismissed Item">Restore</T>
       </Button>
     ),
-    // A sent reply comes back through Undo, not Reopen.
+    // A sent reply comes back through Undo, not Reopen; an answered invite is answered again.
     allowed("reopen") &&
+      props.item.kind !== "invite" &&
       !(props.item.externalRef?.type === "slack" && props.item.externalRef.sent) && (
         <Button key="reopen" size="sm" variant="outline" onClick={() => run({ type: "reopen" })}>
           <T context="verb">Reopen</T>

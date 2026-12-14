@@ -77,6 +77,13 @@ export function createWorkItemEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId, input }) =>
         itemChanged(JSON.stringify([environmentId, input.itemId])),
     }),
+    /** An invite Item's meeting and known conflicts; answering or an organizer's change refetches it. */
+    invite: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:items:invite",
+      tag: WS_METHODS.emailInviteContext,
+      refreshTrigger: ({ environmentId, input }) =>
+        itemChanged(JSON.stringify([environmentId, input.itemId])),
+    }),
     createItem: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:items:create",
       tag: WS_METHODS.itemsCreate,

@@ -10,6 +10,7 @@ import { ItemContext } from "./ItemContext";
 import { ItemDecisionBody } from "./ItemDecisionBody";
 import { ItemDraftEditor } from "./ItemDraftEditor";
 import { ItemHeader } from "./ItemHeader";
+import { ItemInviteBody } from "./ItemInviteBody";
 import { ItemPermissionReviewBody } from "./ItemPermissionReviewBody";
 import { ItemTimeline } from "./ItemTimeline";
 
@@ -44,7 +45,15 @@ export function ItemPanel(props: { environmentId: EnvironmentId; itemId: string 
       <div className="flex flex-col gap-4 p-4">
         <ItemHeader item={item} />
         <ItemContext environmentId={environmentId} item={item} />
-        {item.kind === "reply" || item.kind === "invite" ? (
+        {item.kind === "invite" && item.externalRef?.type === "email" ? (
+          <ItemInviteBody
+            key={item.id}
+            environmentId={environmentId}
+            item={item}
+            disabled={!canAct}
+          />
+        ) : null}
+        {item.kind === "reply" ? (
           <ItemDraftEditor
             key={item.id}
             environmentId={environmentId}

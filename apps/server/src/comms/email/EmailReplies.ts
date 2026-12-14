@@ -320,6 +320,7 @@ const make = Effect.gen(function* () {
   });
 
   yield* (yield* intake.subscribe).pipe(
+    Stream.filter((signal) => signal.kind !== "invite"),
     Stream.mapEffect(
       (signal) =>
         (signal.kind === "accepted" ? onAccepted(signal.message) : onReplied(signal.message)).pipe(

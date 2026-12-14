@@ -48,6 +48,24 @@ export const ItemStatus = Schema.Literals([
 ]);
 export type ItemStatus = typeof ItemStatus.Type;
 
+export const InvitePartstat = Schema.Literals([
+  "NEEDS-ACTION",
+  "ACCEPTED",
+  "TENTATIVE",
+  "DECLINED",
+]);
+export type InvitePartstat = typeof InvitePartstat.Type;
+
+/** What lists need of a meeting invite: Home's Coming up reads the time and my answer. */
+export const ItemInvite = Schema.Struct({
+  uid: Schema.String,
+  start: IsoDateTime,
+  end: IsoDateTime,
+  partstat: InvitePartstat,
+  cancelled: Schema.optional(Schema.Boolean),
+});
+export type ItemInvite = typeof ItemInvite.Type;
+
 export const ItemExternalRef = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("slack"),
@@ -71,6 +89,7 @@ export const ItemExternalRef = Schema.Union([
     threadId: Schema.String,
     messageId: Schema.optional(Schema.String),
     draftId: Schema.optional(Schema.String),
+    invite: Schema.optional(ItemInvite),
   }),
   /** A decision Item's provider request, with what the panel shows of it. */
   Schema.Struct({
@@ -172,6 +191,8 @@ export const ItemCreateInput = Schema.Struct({
 });
 export type ItemCreateInput = typeof ItemCreateInput.Type;
 
+const InviteNote = Schema.String.check(Schema.isMaxLength(2000));
+
 export const ItemAction = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("snooze"),
@@ -210,6 +231,18 @@ export const ItemAction = Schema.Union([
     type: Schema.Literal("redraft"),
     instruction: Schema.String.check(Schema.isMaxLength(500)),
   }),
+  /** Invite answers go to the organizer as an iCalendar reply, with my optional note. */
+  Schema.Struct({ type: Schema.Literal("accept"), note: Schema.optional(InviteNote) }),
+  Schema.Struct({ type: Schema.Literal("tentative"), note: Schema.optional(InviteNote) }),
+  Schema.Struct({ type: Schema.Literal("decline"), note: Schema.optional(InviteNote) }),
+  Schema.Struct({
+    type: Schema.Literal("proposeTime"),
+    start: IsoDateTime,
+    end: IsoDateTime,
+    note: Schema.optional(InviteNote),
+  }),
+  /** Files a task Item for prep notes on the meeting; it waits for me to start it. */
+  Schema.Struct({ type: Schema.Literal("draftPrepNotes") }),
 ]);
 export type ItemAction = typeof ItemAction.Type;
 
@@ -231,18 +264,31 @@ export type ItemReplyAction = Extract<
   { readonly type: "send" | "undoSend" | "redraft" }
 >;
 
+/** Actions that answer a meeting invite or act on it. */
+export type ItemInviteAction = Extract<
+  ItemAction,
+  { readonly type: "accept" | "tentative" | "decline" | "proposeTime" | "draftPrepNotes" }
+>;
+
 export const ITEM_UNDO_SEND_MS = 30_000;
 
 /** Client actions that move status, plus the ones only producers (triage, run outcomes) take. */
 export type ItemTransition =
   | Exclude<
       ItemAction["type"],
-      "editDraft" | "redraft" | ItemThreadAction["type"] | ItemPermissionAction["type"]
+      | "editDraft"
+      | "redraft"
+      | ItemThreadAction["type"]
+      | ItemPermissionAction["type"]
+      | ItemInviteAction["type"]
     >
   | "start"
   | "drop"
   | "needs_you"
-  | "resume";
+  | "resume"
+  | "respond"
+  | "reschedule"
+  | "cancel";
 
 export const ITEM_TRANSITIONS: Record<ItemTransition, Partial<Record<ItemStatus, ItemStatus>>> = {
   start: { triaging: "working" },
@@ -258,6 +304,15 @@ export const ITEM_TRANSITIONS: Record<ItemTransition, Partial<Record<ItemStatus,
   restore: { dismissed: "needs_you", dropped: "needs_you" },
   send: { needs_you: "done" },
   undoSend: { done: "needs_you" },
+  // An invite can be answered again, and the organizer can move or cancel it after I answered.
+  respond: { needs_you: "done", snoozed: "done", done: "done" },
+  reschedule: {
+    needs_you: "needs_you",
+    snoozed: "needs_you",
+    dismissed: "needs_you",
+    done: "needs_you",
+  },
+  cancel: { needs_you: "done", snoozed: "done", dismissed: "done", done: "done" },
 };
 
 export const ItemActInput = Schema.Struct({ id: ItemId, action: ItemAction });

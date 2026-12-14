@@ -51,6 +51,7 @@ import * as SlackConnection from "./comms/slack/SlackConnection.ts";
 import * as SlackReplies from "./comms/slack/SlackReplies.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
+import * as InviteService from "./comms/email/InviteService.ts";
 import * as IntakeAgents from "./comms/IntakeAgents.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
@@ -823,7 +824,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       ),
     ),
     Layer.provideMerge(
-      EmailReplies.layer.pipe(
+      Layer.mergeAll(EmailReplies.layer, InviteService.layer).pipe(
         Layer.provideMerge(EmailConnection.layer),
         Layer.provide(IntakeAgents.layer),
       ),

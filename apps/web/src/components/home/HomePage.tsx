@@ -15,13 +15,13 @@ import {
   useNewThreadHandler,
 } from "~/hooks/useHandleNewThread";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { getClientSettings } from "~/hooks/useSettings";
+import { getClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { readProjects } from "~/state/entities";
 import { usePrimaryPresence } from "~/state/presence";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useEnvironmentItems, workItemEnvironment } from "~/state/workItems";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { type EnvironmentItem, useEnvironmentItems, workItemEnvironment } from "~/state/workItems";
+import { formatRelativeTimeLabel, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useUiStateStore } from "~/uiStateStore";
 import { composerAutonomousAtom, deriveAutonomousTaskTitle } from "../chat/composerAutonomous";
 import { ComposerAutonomousToggle } from "../chat/ComposerFooterControls";
@@ -34,7 +34,7 @@ import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { HomeItemPanel, toggleHomePanel, useHomePanelState } from "./HomeItemPanel";
 import { HomeNeedsYou } from "./HomeNeedsYou";
-import { partitionHomeItems } from "./homeOrdering";
+import { acceptedMeeting, partitionHomeItems } from "./homeOrdering";
 import { UndoSendButton } from "../item/UndoSendButton";
 import { useOpenItem } from "../item/useOpenItem";
 import { HomeItemLine, HomeSection, HomeSectionEmpty } from "./HomeSection";
@@ -176,13 +176,7 @@ export function HomePage() {
                           key={`${item.environmentId}:${item.id}`}
                           item={item}
                           onOpen={openItem}
-                          trailing={
-                            item.snoozedUntil ? (
-                              <span className="shrink-0 text-xs text-muted-foreground">
-                                {snoozeWakeLabel(item.snoozedUntil, { now: nowIso }, resolve)}
-                              </span>
-                            ) : null
-                          }
+                          trailing={<ComingUpWhen item={item} nowIso={nowIso} />}
                         />
                       ))
                     )}
@@ -195,6 +189,27 @@ export function HomePage() {
         <HomeItemPanel />
       </div>
     </SidebarInset>
+  );
+}
+
+/** When a Coming up entry happens: an accepted meeting's start, or a snoozed Item's wake. */
+function ComingUpWhen(props: { item: EnvironmentItem; nowIso: string }) {
+  const resolve = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const meeting = acceptedMeeting(props.item);
+  const label = meeting
+    ? formatUpcomingTimestamp(
+        meeting.start,
+        timestampFormat,
+        Date.parse(props.nowIso),
+        undefined,
+        resolve,
+      )
+    : props.item.snoozedUntil
+      ? snoozeWakeLabel(props.item.snoozedUntil, { now: props.nowIso }, resolve)
+      : null;
+  return label === null ? null : (
+    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{label}</span>
   );
 }
 

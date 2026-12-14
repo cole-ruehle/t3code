@@ -524,6 +524,7 @@ import {
   EmailConnectionStatus,
   EmailEmptyInput,
   EmailError,
+  EmailInviteContext,
   EmailThreadContext,
   EmailThreadContextInput,
 } from "./email.ts";
@@ -764,6 +765,7 @@ export const WS_METHODS = {
   emailDisconnect: "email.disconnect",
   emailSampleEvent: "email.sampleEvent",
   emailThreadContext: "email.threadContext",
+  emailInviteContext: "email.inviteContext",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2826,6 +2828,12 @@ const WsEmailThreadContextRpc = Rpc.make(WS_METHODS.emailThreadContext, {
   error: Schema.Union([EmailError, ItemError, EnvironmentAuthorizationError]),
 });
 
+const WsEmailInviteContextRpc = Rpc.make(WS_METHODS.emailInviteContext, {
+  payload: EmailThreadContextInput,
+  success: EmailInviteContext,
+  error: Schema.Union([ItemError, EnvironmentAuthorizationError]),
+});
+
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
   payload: PresenceSubscribeInput,
   success: PresenceState,
@@ -3058,6 +3066,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsEmailDisconnectRpc,
   WsEmailSampleEventRpc,
   WsEmailThreadContextRpc,
+  WsEmailInviteContextRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

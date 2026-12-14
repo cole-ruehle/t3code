@@ -12,6 +12,7 @@ import {
 } from "./EmailProvider.ts";
 import {
   attachmentsOf,
+  calendarOf,
   encodeBase64Url,
   headersOf,
   type MimePart,
@@ -178,6 +179,7 @@ export const toEmailMessage = (raw: typeof GmailMessage.Type): EmailMessage => {
     headers,
     text: textOf(raw.payload),
     attachments: attachmentsOf(raw.payload),
+    calendar: calendarOf(raw.payload),
   };
 };
 
@@ -293,6 +295,14 @@ export const createGmailProvider = Effect.fn("createGmailProvider")(function* (
         "drafts.send",
         HttpClientRequest.post(`${API}/drafts/send`).pipe(
           HttpClientRequest.bodyJsonUnsafe({ id: draftId }),
+        ),
+        MessageRef,
+      ).pipe(Effect.map((message) => ({ messageId: message.id }))),
+    replyToInvite: (threadId, raw) =>
+      call(
+        "messages.send",
+        HttpClientRequest.post(`${API}/messages/send`).pipe(
+          HttpClientRequest.bodyJsonUnsafe({ threadId, raw: encodeBase64Url(raw) }),
         ),
         MessageRef,
       ).pipe(Effect.map((message) => ({ messageId: message.id }))),

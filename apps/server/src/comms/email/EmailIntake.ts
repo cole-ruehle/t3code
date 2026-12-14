@@ -6,6 +6,8 @@ import {
   type EmailChange,
   type EmailMessage,
   type EmailProvider,
+  type Invite,
+  parseInvite,
   splitQuoted,
 } from "@t3tools/comm-email";
 import { EmailError } from "@t3tools/contracts";
@@ -26,14 +28,18 @@ export interface EmailSession {
   readonly address: string;
 }
 
-/** What later stages consume: an email that needs me, or a sign I already answered a thread. */
+/** What later stages consume: an email that needs me, a meeting invite, or a sign I answered. */
 export type EmailIntakeSignal =
   | {
       readonly kind: "accepted";
       readonly reason: EmailAcceptReason;
       readonly message: EmailMessage;
     }
+  | { readonly kind: "invite"; readonly message: EmailMessage; readonly invite: Invite }
   | { readonly kind: "replied"; readonly message: EmailMessage };
+
+// Invites skip triage; only REQUEST and CANCEL change a meeting, so replies to mine are dropped.
+const INVITE_METHODS = new Set(["REQUEST", "CANCEL"]);
 
 export class EmailIntake extends Context.Service<
   EmailIntake,
@@ -93,16 +99,27 @@ const make = Effect.gen(function* () {
       const message = yield* session.provider.getMessage(change.id);
       const result = classifyEmail(message, session.address);
       if (result.reason === "draft") return;
+      // Calendar mail often comes from notification senders or lands in Updates; it still needs me.
+      const invite =
+        message.calendar === null || result.reason === "own_message" || result.reason === "spam"
+          ? null
+          : parseInvite(message.calendar);
+      const isInvite = invite !== null && INVITE_METHODS.has(invite.method);
       yield* log.record({
         source: "email",
         ref: message.id,
-        decision: result.decision,
-        reason: result.reason,
+        ...(invite === null
+          ? { decision: result.decision, reason: result.reason }
+          : isInvite
+            ? { decision: "accepted", reason: "invite" }
+            : { decision: "dropped", reason: "calendar_reply" }),
         title: displayName(message.from),
         context: message.subject === "" ? null : message.subject,
         preview: splitQuoted(message.text).body,
       });
-      if (result.reason === "own_message") {
+      if (invite !== null) {
+        if (isInvite) yield* PubSub.publish(signals, { kind: "invite", message, invite });
+      } else if (result.reason === "own_message") {
         yield* PubSub.publish(signals, { kind: "replied", message });
       } else if (result.decision === "accepted") {
         yield* PubSub.publish(signals, { kind: "accepted", reason: result.reason, message });

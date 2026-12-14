@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ItemId } from "./items.ts";
+import { InvitePartstat, ItemId } from "./items.ts";
 
 /** `stub` is the built-in sample inbox, for demos without a real mailbox. */
 export const EmailConnectionMode = Schema.Literals(["gmail", "stub"]);
@@ -71,6 +71,39 @@ export const EmailThreadContext = Schema.Struct({
   messages: Schema.Array(EmailThreadMessage),
 });
 export type EmailThreadContext = typeof EmailThreadContext.Type;
+
+export const EmailInviteAttendee = Schema.Struct({
+  ...EmailThreadAddress.fields,
+  /** As the invite lists it, such as `ACCEPTED` or `NEEDS-ACTION`. */
+  partstat: Schema.String,
+});
+export type EmailInviteAttendee = typeof EmailInviteAttendee.Type;
+
+export const EmailInviteConflict = Schema.Struct({
+  itemId: ItemId,
+  title: Schema.String,
+  start: IsoDateTime,
+  end: IsoDateTime,
+});
+export type EmailInviteConflict = typeof EmailInviteConflict.Type;
+
+/** An invite Item's meeting as its latest invite email describes it. */
+export const EmailInviteContext = Schema.Struct({
+  summary: Schema.String,
+  start: IsoDateTime,
+  end: IsoDateTime,
+  allDay: Schema.Boolean,
+  recurring: Schema.Boolean,
+  location: Schema.NullOr(Schema.String),
+  conferenceUrl: Schema.NullOr(Schema.String),
+  organizer: Schema.NullOr(EmailThreadAddress),
+  attendees: Schema.Array(EmailInviteAttendee),
+  partstat: InvitePartstat,
+  cancelled: Schema.Boolean,
+  /** Other invites I accepted here that overlap it; real free/busy needs a calendar. */
+  conflicts: Schema.Array(EmailInviteConflict),
+});
+export type EmailInviteContext = typeof EmailInviteContext.Type;
 
 export class EmailError extends Schema.TaggedError<EmailError>()("EmailError", {
   reason: Schema.Literals(["invalid-client", "unauthorized", "not-connected", "failed"]),

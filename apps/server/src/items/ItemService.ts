@@ -17,6 +17,7 @@ import {
   type ItemSummary,
   type ItemError,
   type ItemPermissionAction,
+  type ItemInviteAction,
   type ItemReplyAction,
   type ItemThreadAction,
   type Item,
@@ -42,12 +43,27 @@ import { nextItemStatus } from "./itemLifecycle.ts";
 export type ItemTransitionInput =
   | Exclude<
       ItemAction,
-      { readonly type: "editDraft" } | ItemThreadAction | ItemPermissionAction | ItemReplyAction
+      | { readonly type: "editDraft" }
+      | ItemThreadAction
+      | ItemPermissionAction
+      | ItemReplyAction
+      | ItemInviteAction
     >
   | { readonly type: "start" | "drop" | "resume" }
   | { readonly type: "needs_you"; readonly need?: string; readonly flag?: ItemFlag }
   | { readonly type: "send"; readonly outcome: string; readonly externalRef: ItemExternalRef }
-  | { readonly type: "undoSend"; readonly externalRef: ItemExternalRef };
+  | { readonly type: "undoSend"; readonly externalRef: ItemExternalRef }
+  | {
+      readonly type: "respond" | "cancel";
+      readonly outcome: string;
+      readonly externalRef: ItemExternalRef;
+    }
+  | {
+      readonly type: "reschedule";
+      readonly title: string;
+      readonly need: string;
+      readonly externalRef: ItemExternalRef;
+    };
 
 const TITLE_LIMIT = 80;
 
@@ -289,9 +305,14 @@ const make = Effect.gen(function* () {
           const snoozedUntil =
             action.type === "snooze" ? DateTime.formatIso(DateTime.makeUnsafe(action.until)) : null;
           const outcome =
-            action.type === "complete" || action.type === "send" ? (action.outcome ?? null) : null;
+            action.type === "complete" ||
+            action.type === "send" ||
+            action.type === "respond" ||
+            action.type === "cancel"
+              ? (action.outcome ?? null)
+              : null;
           const externalRef =
-            action.type === "send" || action.type === "undoSend"
+            "externalRef" in action
               ? yield* encodeExternalRef(action.externalRef).pipe(
                   Effect.mapError(storageError("update")),
                 )
@@ -305,15 +326,19 @@ const make = Effect.gen(function* () {
           const need =
             action.type === "needs_you"
               ? (action.need ?? current.need)
-              : action.type === "resume"
-                ? null
-                : current.need;
+              : action.type === "reschedule"
+                ? action.need
+                : action.type === "resume"
+                  ? null
+                  : current.need;
+          const clearsOutcome = action.type === "undoSend" || action.type === "reschedule";
           yield* Effect.all([
             sql`
               UPDATE items SET
                 status = ${to},
+                title = ${action.type === "reschedule" ? action.title : current.title},
                 snoozed_until = ${snoozedUntil},
-                outcome = ${action.type === "undoSend" ? null : sql`COALESCE(${outcome}, outcome)`},
+                outcome = ${clearsOutcome ? null : sql`COALESCE(${outcome}, outcome)`},
                 external_ref_json = COALESCE(${externalRef}, external_ref_json),
                 flag = ${flag},
                 need = ${need},

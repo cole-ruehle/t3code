@@ -35,6 +35,8 @@ export interface EmailMessage {
   /** The plain text body, quoted history included. */
   readonly text: string;
   readonly attachments: ReadonlyArray<string>;
+  /** An inline `text/calendar` part, as meeting invites carry. */
+  readonly calendar: string | null;
 }
 
 export interface EmailThread {
@@ -66,4 +68,6 @@ export interface EmailProvider {
   readonly createDraft: (threadId: string, raw: string) => Api<{ readonly draftId: string }>;
   readonly updateDraft: (draftId: string, threadId: string, raw: string) => Api<void>;
   readonly sendDraft: (draftId: string) => Api<{ readonly messageId: string }>;
+  /** Sends `raw` (a `buildCalendarResponse` message) at once, in the invite's thread. */
+  readonly replyToInvite: (threadId: string, raw: string) => Api<{ readonly messageId: string }>;
 }

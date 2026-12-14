@@ -172,6 +172,7 @@ import * as SlackConnection from "./comms/slack/SlackConnection.ts";
 import * as SlackReplies from "./comms/slack/SlackReplies.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
+import * as InviteService from "./comms/email/InviteService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2134,6 +2135,7 @@ export const layerWsRpc = (
       const slackReplies = yield* SlackReplies.SlackReplies;
       const email = yield* EmailConnection.EmailConnection;
       const emailReplies = yield* EmailReplies.EmailReplies;
+      const invites = yield* InviteService.InviteService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3299,6 +3301,12 @@ export const layerWsRpc = (
             case "setPermissionRules":
             case "rerunBlocked":
               return permissionPolicy.act(id, action);
+            case "accept":
+            case "tentative":
+            case "decline":
+            case "proposeTime":
+            case "draftPrepNotes":
+              return invites.act(id, action);
             case "send":
             case "undoSend":
             case "redraft":
@@ -3333,6 +3341,7 @@ export const layerWsRpc = (
         [WS_METHODS.emailDisconnect]: (_input) => email.disconnect,
         [WS_METHODS.emailSampleEvent]: (_input) => email.sampleEvent,
         [WS_METHODS.emailThreadContext]: (input) => emailReplies.threadContext(input.itemId),
+        [WS_METHODS.emailInviteContext]: (input) => invites.context(input.itemId),
         [WS_METHODS.presenceSubscribe]: (_input) => presence.changes,
         [WS_METHODS.presencePing]: (_input) => presence.ping,
         [WS_METHODS.presenceSet]: (input) => presence.set(input.away),

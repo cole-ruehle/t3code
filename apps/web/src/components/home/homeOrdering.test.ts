@@ -5,6 +5,16 @@ import { partitionHomeItems } from "./homeOrdering";
 
 const NOW = Date.parse("2026-12-13T12:00:00.000Z");
 
+const meeting = (id: string, start: string, partstat: "ACCEPTED" | "DECLINED") => ({
+  ...item(id, "invite", "done", 7 * 24 * 60),
+  externalRef: {
+    type: "email" as const,
+    account: "me@example.com",
+    threadId: id,
+    invite: { uid: id, start, end: start, partstat },
+  },
+});
+
 const item = (id: string, kind: ItemKind, status: ItemStatus, minutesAgo: number) => {
   const at = new Date(NOW - minutesAgo * 60_000).toISOString();
   return { id, kind, status, createdAt: at, updatedAt: at, snoozedUntil: null };
@@ -41,11 +51,14 @@ describe("partitionHomeItems", () => {
         item("done-today", "task", "done", 60),
         item("done-last-week", "task", "done", 7 * 24 * 60),
         item("dismissed", "reply", "dismissed", 1),
+        meeting("meeting", "2026-12-13T13:00:00.000Z", "ACCEPTED"),
+        meeting("declined", "2026-12-13T14:00:00.000Z", "DECLINED"),
+        meeting("next-week", "2026-12-20T13:00:00.000Z", "ACCEPTED"),
       ],
       NOW,
     );
     expect(sections.inMotion.map((entry) => entry.id)).toEqual(["triaging", "working"]);
-    expect(sections.comingUp.map((entry) => entry.id)).toEqual(["sooner", "later"]);
+    expect(sections.comingUp.map((entry) => entry.id)).toEqual(["meeting", "sooner", "later"]);
     expect(sections.handled.map((entry) => entry.id)).toEqual(["done-today"]);
   });
 });

@@ -32,10 +32,11 @@ const htmlToText = (html: string) =>
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-const findPart = (part: MimePart, mimeType: string): MimePart | undefined => {
-  if (part.mimeType === mimeType && !part.filename && part.body?.data) return part;
+const findPart = (part: MimePart, mimeType: string, named = false): MimePart | undefined => {
+  // Outlook names its calendar part `meeting.ics` while still sending it inline.
+  if (part.mimeType === mimeType && (named || !part.filename) && part.body?.data) return part;
   for (const child of part.parts ?? []) {
-    const found = findPart(child, mimeType);
+    const found = findPart(child, mimeType, named);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -47,6 +48,12 @@ export const textOf = (payload: MimePart) => {
   if (plain !== undefined) return decodeBase64Url(plain).replace(/\r\n/g, "\n").trim();
   const html = findPart(payload, "text/html")?.body?.data;
   return html === undefined ? "" : htmlToText(decodeBase64Url(html));
+};
+
+/** An inline `text/calendar` part, as meeting invites carry one. */
+export const calendarOf = (payload: MimePart): string | null => {
+  const data = findPart(payload, "text/calendar", true)?.body?.data;
+  return data === undefined ? null : decodeBase64Url(data);
 };
 
 export const attachmentsOf = (payload: MimePart): ReadonlyArray<string> => [
@@ -135,27 +142,59 @@ export interface ReplyInput {
   readonly text: string;
 }
 
-/** A plain text reply as RFC 2822, threaded by `In-Reply-To` and `References`. */
-export const buildReply = (input: ReplyInput) => {
+const base64Lines = (text: string) =>
+  Buffer.from(text.replace(/\r?\n/g, "\r\n"), "utf8")
+    .toString("base64")
+    .replace(/.{76}/g, "$&\r\n");
+
+const replyHeaders = (input: Omit<ReplyInput, "text">) => {
   const references = [input.references, input.inReplyTo]
     .filter((value): value is string => value !== null && value.trim() !== "")
     .map(oneLine)
     .join(" ");
-  const body = Buffer.from(input.text.replace(/\r?\n/g, "\r\n"), "utf8")
-    .toString("base64")
-    .replace(/.{76}/g, "$&\r\n");
-  const headers = [
+  return [
     `To: ${input.to.map(formatAddress).join(", ")}`,
     ...(input.cc.length === 0 ? [] : [`Cc: ${input.cc.map(formatAddress).join(", ")}`]),
-    `Subject: ${encodeWord(oneLine(replySubject(input.subject)))}`,
+    `Subject: ${encodeWord(oneLine(input.subject))}`,
     ...(input.inReplyTo === null ? [] : [`In-Reply-To: ${oneLine(input.inReplyTo)}`]),
     ...(references === "" ? [] : [`References: ${references}`]),
     "MIME-Version: 1.0",
+  ];
+};
+
+/** A plain text reply as RFC 2822, threaded by `In-Reply-To` and `References`. */
+export const buildReply = (input: ReplyInput) =>
+  [
+    ...replyHeaders({ ...input, subject: replySubject(input.subject) }),
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
-  ];
-  return `${headers.join("\r\n")}\r\n\r\n${body}`;
-};
+    "",
+    base64Lines(input.text),
+  ].join("\r\n");
+
+const CALENDAR_BOUNDARY = "t3code-calendar-response";
+
+/** An iCalendar response (`REPLY`, `COUNTER`) with a readable text part, threaded like a reply. */
+export const buildCalendarResponse = (
+  input: ReplyInput & { readonly ics: string; readonly method: "REPLY" | "COUNTER" },
+) =>
+  [
+    ...replyHeaders(input),
+    `Content-Type: multipart/alternative; boundary="${CALENDAR_BOUNDARY}"`,
+    "",
+    `--${CALENDAR_BOUNDARY}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    base64Lines(input.text),
+    `--${CALENDAR_BOUNDARY}`,
+    `Content-Type: text/calendar; charset="UTF-8"; method=${input.method}`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    base64Lines(input.ics),
+    `--${CALENDAR_BOUNDARY}--`,
+    "",
+  ].join("\r\n");
 
 /** Reply-all to `message`, without me: its Reply-To or sender, and everyone else it went to. */
 export const replyRecipients = (
