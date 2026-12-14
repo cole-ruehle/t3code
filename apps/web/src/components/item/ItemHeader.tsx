@@ -28,7 +28,7 @@ export function ItemHeader({ item }: { item: Item }) {
         <h2 className="min-w-0 flex-1 truncate font-semibold" dir={textDirection(item.title)}>
           {item.title}
         </h2>
-        <ItemKindBadge item={{ kind: item.kind, hasDraft: item.draft !== null }} />
+        <ItemKindBadge item={{ kind: item.kind, hasDraft: item.draft !== null, flag: item.flag }} />
         <Badge variant={status.variant}>{resolve(status.label)}</Badge>
       </div>
       {item.need ? (

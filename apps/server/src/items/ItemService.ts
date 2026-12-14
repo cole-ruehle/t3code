@@ -6,6 +6,7 @@ import {
   ItemDraft,
   ItemEvent,
   ItemExternalRef,
+  ItemFlag,
   ItemId,
   ItemKind,
   ItemNotFoundError,
@@ -15,6 +16,7 @@ import {
   type ItemStreamEvent,
   type ItemSummary,
   type ItemError,
+  type ItemThreadAction,
   type Item,
   IsoDateTime,
   ProjectId,
@@ -33,11 +35,12 @@ import * as Stream from "effect/Stream";
 
 import * as HandledDatabase from "../handled/HandledDatabase.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
-import { type ItemTransition, nextItemStatus } from "./itemLifecycle.ts";
+import { nextItemStatus } from "./itemLifecycle.ts";
 
 export type ItemTransitionInput =
-  | Exclude<ItemAction, { readonly type: "editDraft" }>
-  | { readonly type: Exclude<ItemTransition, ItemAction["type"]> };
+  | Exclude<ItemAction, { readonly type: "editDraft" } | ItemThreadAction>
+  | { readonly type: "start" | "drop" | "resume" }
+  | { readonly type: "needs_you"; readonly need?: string; readonly flag?: ItemFlag };
 
 // Bounds the subscription's first payload; older Items stay reachable through items.get.
 const SNAPSHOT_LIMIT = 500;
@@ -58,6 +61,8 @@ export class ItemService extends Context.Service<
       action: ItemTransitionInput,
       actor: ItemActor,
     ) => Effect.Effect<Item, ItemError>;
+    /** Every Item linked to the thread, its own task and the decisions it raised. */
+    readonly linkedTo: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Item>, ItemError>;
     /** Replaces the draft text without changing status; each save is a new revision. */
     readonly editDraft: (
       id: ItemId,
@@ -75,6 +80,7 @@ const ItemRow = Schema.Struct({
   title: Schema.String,
   need: Schema.NullOr(Schema.String),
   outcome: Schema.NullOr(Schema.String),
+  flag: Schema.NullOr(ItemFlag),
   externalRef: Schema.NullOr(Schema.fromJsonString(ItemExternalRef)),
   threadIds: Schema.fromJsonString(Schema.Array(ThreadId)),
   projectId: Schema.NullOr(ProjectId),
@@ -103,7 +109,7 @@ const make = Effect.gen(function* () {
 
   const selectItems = sql`
     SELECT
-      id, kind, source, status, title, need, outcome,
+      id, kind, source, status, title, need, outcome, flag,
       external_ref_json AS "externalRef",
       (
         SELECT json_group_array(thread_id ORDER BY is_primary DESC, rowid)
@@ -130,6 +136,15 @@ const make = Effect.gen(function* () {
     execute: (id) => sql`
       SELECT action, actor, from_status AS "fromStatus", to_status AS "toStatus", created_at AS "at"
       FROM item_events WHERE item_id = ${id} ORDER BY id
+    `,
+  });
+
+  const linkedRows = SqlSchema.findAll({
+    Request: ThreadId,
+    Result: ItemRow,
+    execute: (threadId) => sql`
+      ${selectItems}
+      WHERE id IN (SELECT item_id FROM item_threads WHERE thread_id = ${threadId})
     `,
   });
 
@@ -248,12 +263,26 @@ const make = Effect.gen(function* () {
           const snoozedUntil =
             action.type === "snooze" ? DateTime.formatIso(DateTime.makeUnsafe(action.until)) : null;
           const outcome = action.type === "complete" ? (action.outcome ?? null) : null;
+          const flag =
+            action.type === "needs_you"
+              ? (action.flag ?? null)
+              : to === "working"
+                ? null
+                : current.flag;
+          const need =
+            action.type === "needs_you"
+              ? (action.need ?? current.need)
+              : action.type === "resume"
+                ? null
+                : current.need;
           yield* Effect.all([
             sql`
               UPDATE items SET
                 status = ${to},
                 snoozed_until = ${snoozedUntil},
                 outcome = COALESCE(${outcome}, outcome),
+                flag = ${flag},
+                need = ${need},
                 updated_at = ${now}
               WHERE id = ${id}
             `,
@@ -264,6 +293,9 @@ const make = Effect.gen(function* () {
       );
     },
   );
+
+  const linkedTo: ItemService["Service"]["linkedTo"] = (threadId) =>
+    linkedRows(threadId).pipe(Effect.mapError(storageError("read")));
 
   const editDraft: ItemService["Service"]["editDraft"] = Effect.fn("ItemService.editDraft")(
     function* (id, text, actor) {
@@ -306,7 +338,7 @@ const make = Effect.gen(function* () {
   });
   yield* scheduler.register("item-snooze-wake", wakeSnoozed());
 
-  return ItemService.of({ subscribe, list, get, create, transition, editDraft });
+  return ItemService.of({ subscribe, list, get, create, transition, linkedTo, editDraft });
 });
 
 export const layer = Layer.effect(ItemService, make);

@@ -7,6 +7,7 @@ import { workItemEnvironment } from "~/state/workItems";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { ItemActions } from "./ItemActions";
 import { ItemContext } from "./ItemContext";
+import { ItemDecisionBody } from "./ItemDecisionBody";
 import { ItemDraftEditor } from "./ItemDraftEditor";
 import { ItemHeader } from "./ItemHeader";
 import { ItemTimeline } from "./ItemTimeline";
@@ -48,6 +49,15 @@ export function ItemPanel(props: { environmentId: EnvironmentId; itemId: string 
             environmentId={environmentId}
             item={item}
             readOnly={!canAct}
+          />
+        ) : null}
+        {item.externalRef?.type === "runtime_request" ? (
+          <ItemDecisionBody
+            key={item.id}
+            environmentId={environmentId}
+            item={item}
+            request={item.externalRef}
+            disabled={!canAct}
           />
         ) : null}
         {item.status === "done" && item.outcome ? (

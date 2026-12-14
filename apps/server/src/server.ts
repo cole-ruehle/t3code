@@ -41,6 +41,8 @@ import * as KeepAwake from "./background/KeepAwake.ts";
 import * as ServerConfig from "./config.ts";
 import * as HandledDatabase from "./handled/HandledDatabase.ts";
 import * as ItemService from "./items/ItemService.ts";
+import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
+import * as ItemThreadReactor from "./items/ItemThreadReactor.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
 import { withRootRequestSpans, withUntracedRequests } from "./http.ts";
@@ -790,7 +792,17 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
   layerThreadPullRequestWorker,
   KeepAwake.layer,
-  ItemService.layer.pipe(Layer.provideMerge(HandledDatabase.layer), Layer.provide(Scheduler.layer)),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* (yield* ItemThreadReactor.ItemThreadReactor).start();
+    }),
+  ).pipe(
+    Layer.provide(ItemThreadReactor.layer),
+    Layer.provideMerge(ItemTaskLauncher.layer),
+    Layer.provideMerge(ItemService.layer),
+    Layer.provideMerge(HandledDatabase.layer),
+    Layer.provide(Scheduler.layer),
+  ),
   DelegatedTaskAnalytics.layer,
   Layer.effectDiscard(
     Effect.gen(function* () {

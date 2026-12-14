@@ -7,7 +7,12 @@ import { unavailable } from "../../threadAccess.ts";
 import { ItemsToolkit } from "./tools.ts";
 
 const storageUnavailable = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(Effect.catchTags({ ItemStorageError: () => Effect.fail(unavailable()) }));
+  effect.pipe(
+    Effect.catchTags({
+      ItemStorageError: () => Effect.fail(unavailable()),
+      ItemThreadError: () => Effect.fail(unavailable()),
+    }),
+  );
 
 const callerThreadIds = McpInvocationContext.McpInvocationContext.pipe(
   Effect.map((scope) => (scope.thread === undefined ? [] : [scope.thread.threadId])),

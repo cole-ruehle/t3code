@@ -7,6 +7,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
 import {
+  ComposerAutonomousToggle,
   ComposerFooterModeControls,
   ComposerModelPicker,
   type RuntimeModeOption,
@@ -269,6 +270,7 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      {routeKind === "draft" ? <ComposerAutonomousToggle size={controlSize} /> : null}
 
       <>
         {restingBlockDefs.map((def, index) => {

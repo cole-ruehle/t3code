@@ -164,6 +164,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as ItemService from "./items/ItemService.ts";
+import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2118,6 +2119,7 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const items = yield* ItemService.ItemService;
+      const itemTasks = yield* ItemTaskLauncher.ItemTaskLauncher;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3266,11 +3268,23 @@ export const layerWsRpc = (
         [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
         [WS_METHODS.itemsSubscribe]: (_input) => items.subscribe(),
         [WS_METHODS.itemsGet]: (input) => items.get(input.id),
-        [WS_METHODS.itemsCreate]: (input) => items.create(input, "user"),
-        [WS_METHODS.itemsAct]: ({ id, action }) =>
-          action.type === "editDraft"
-            ? items.editDraft(id, action.text, "user")
-            : items.transition(id, action, "user"),
+        [WS_METHODS.itemsCreate]: (input) =>
+          input.kind === "task" && input.prompt !== undefined && input.projectId !== undefined
+            ? itemTasks.launch({ ...input, prompt: input.prompt, projectId: input.projectId })
+            : items.create(input, "user"),
+        [WS_METHODS.itemsAct]: ({ id, action }) => {
+          switch (action.type) {
+            case "editDraft":
+              return items.editDraft(id, action.text, "user");
+            case "approve":
+            case "deny":
+            case "answer":
+            case "retry":
+              return itemTasks.act(id, action);
+            default:
+              return items.transition(id, action, "user");
+          }
+        },
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
           scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),

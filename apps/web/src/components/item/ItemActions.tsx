@@ -36,7 +36,13 @@ export function ItemActions(props: {
     });
 
   const buttons = [
-    allowed("complete") && (
+    props.item.flag === "failed" && props.item.status === "needs_you" && (
+      <Button key="retry" size="sm" onClick={() => run({ type: "retry" })}>
+        <T context="verb, run a failed task again">Retry</T>
+      </Button>
+    ),
+    // An agent's open request is answered in the decision body, not closed by hand.
+    allowed("complete") && props.item.externalRef?.type !== "runtime_request" && (
       <Button key="complete" size="sm" onClick={() => run({ type: "complete" })}>
         <T context="verb, mark an Item finished">Mark done</T>
       </Button>

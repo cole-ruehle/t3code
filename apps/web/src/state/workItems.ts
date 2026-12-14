@@ -27,14 +27,13 @@ export function useEnvironmentItems(): ReadonlyArray<EnvironmentItem> {
   return useAtomValue(environmentItemsAtom);
 }
 
-/** The Item a thread belongs to, if any. */
+/** The Item a thread belongs to, if any: the one it works on before the decisions it raised. */
 export function useThreadItem(
   environmentId: EnvironmentId,
   threadId: ThreadId,
 ): EnvironmentItem | null {
-  return (
-    useEnvironmentItems().find(
-      (item) => item.environmentId === environmentId && item.threadIds.includes(threadId),
-    ) ?? null
+  const linked = useEnvironmentItems().filter(
+    (item) => item.environmentId === environmentId && item.threadIds.includes(threadId),
   );
+  return linked.find((item) => item.kind !== "decision") ?? linked[0] ?? null;
 }

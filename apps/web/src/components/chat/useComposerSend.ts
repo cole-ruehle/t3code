@@ -122,6 +122,9 @@ import {
   referencedThreadContexts,
 } from "./composerSend.logic";
 import { useMultipleModelSend } from "./useMultipleModelSend";
+import { composerAutonomousAtom, deriveAutonomousTaskTitle } from "./composerAutonomous";
+import { useOpenItem } from "../item/useOpenItem";
+import { workItemEnvironment } from "../../state/workItems";
 import type { SideChatMessage } from "./useSideChat";
 import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import {
@@ -422,6 +425,8 @@ export function useComposerSend(input: ComposerSendInput) {
   const refreshLocalStatus = useAtomCommand(vcsEnvironment.refreshLocalStatusForPicker, {
     reportFailure: false,
   });
+  const createItem = useAtomCommand(workItemEnvironment.createItem);
+  const openItem = useOpenItem();
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
   const sendToMultipleModels = useMultipleModelSend({
@@ -575,6 +580,49 @@ export function useComposerSend(input: ComposerSendInput) {
         }),
         id: `chat-send-environment-unavailable:${toastSlot}`,
       });
+      return;
+    }
+    if (
+      isLocalDraftThread &&
+      activeProject &&
+      sendCtx &&
+      !directAnnotation &&
+      sideChatCommand === null &&
+      appAtomRegistry.get(composerAutonomousAtom)
+    ) {
+      const prompt = promptAtSend.trim();
+      if (prompt.length === 0) return;
+      if (draftHasNonPromptContent(composerDraftTarget)) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: m(msg("Autonomous tasks take text only")),
+            description: m(msg("Remove the attachments and context, or send it as a thread.")),
+          }),
+        );
+        return;
+      }
+      sendInFlightRef.current = true;
+      const created = await createItem({
+        environmentId,
+        input: {
+          kind: "task",
+          source: "me",
+          title: deriveAutonomousTaskTitle(prompt),
+          prompt,
+          projectId: activeProject.id,
+          modelSelection: sendCtx.selectedModelSelection,
+        },
+      }).finally(() => {
+        sendInFlightRef.current = false;
+      });
+      if (created._tag !== "Success") return;
+      clearComposerDraftContent(composerDraftTarget);
+      if (isCurrentRouteThread()) {
+        promptRef.current = "";
+        composerRef.current?.resetCursorState();
+      }
+      openItem({ environmentId, id: created.value.id, title: created.value.title });
       return;
     }
     // Where side chats are unavailable, `/side` text can still be a literal answer.

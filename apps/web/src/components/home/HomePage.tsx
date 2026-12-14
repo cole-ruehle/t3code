@@ -18,9 +18,12 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { getClientSettings } from "~/hooks/useSettings";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { readProjects } from "~/state/entities";
-import { useEnvironmentItems } from "~/state/workItems";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { useEnvironmentItems, workItemEnvironment } from "~/state/workItems";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { useUiStateStore } from "~/uiStateStore";
+import { composerAutonomousAtom, deriveAutonomousTaskTitle } from "../chat/composerAutonomous";
+import { ComposerAutonomousToggle } from "../chat/ComposerFooterControls";
 import { PanelLayoutControls } from "../chat/PanelLayoutControls";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
@@ -182,11 +185,14 @@ export function HomePage() {
 
 /**
  * Starts a draft in the project a new thread would use, carrying the text, so the full composer
- * picks the model and sends.
+ * picks the model and sends. Autonomous sends a task there instead, on the project's default model.
  */
 function HomeComposer() {
   const gt = useGT();
   const handleNewThread = useNewThreadHandler();
+  const autonomous = useAtomValue(composerAutonomousAtom);
+  const createItem = useAtomCommand(workItemEnvironment.createItem);
+  const openItem = useOpenItem();
   const [prompt, setPrompt] = useState("");
 
   const submit = (event?: FormEvent) => {
@@ -204,7 +210,25 @@ function HomeComposer() {
       openCommandPalette({ open: "new-thread-in" });
       return;
     }
-    void handleNewThread(projectRef, { prompt: text });
+    if (!autonomous) {
+      void handleNewThread(projectRef, { prompt: text });
+      return;
+    }
+    const { environmentId, projectId } = projectRef;
+    void createItem({
+      environmentId,
+      input: {
+        kind: "task",
+        source: "me",
+        title: deriveAutonomousTaskTitle(text),
+        prompt: text,
+        projectId,
+      },
+    }).then((created) => {
+      if (created._tag !== "Success") return;
+      setPrompt("");
+      openItem({ environmentId, id: created.value.id, title: created.value.title });
+    });
   };
 
   return (
@@ -221,14 +245,17 @@ function HomeComposer() {
         placeholder={gt`What should get done?`}
         aria-label={gt`Start a thread`}
       />
-      <Button
-        type="submit"
-        size="icon-sm"
-        disabled={prompt.trim().length === 0}
-        aria-label={gt`Start thread`}
-      >
-        <ArrowUpIcon />
-      </Button>
+      <div className="flex items-center gap-1">
+        <ComposerAutonomousToggle size="sm" />
+        <Button
+          type="submit"
+          size="icon-sm"
+          disabled={prompt.trim().length === 0}
+          aria-label={autonomous ? gt`Start task` : gt`Start thread`}
+        >
+          <ArrowUpIcon />
+        </Button>
+      </div>
     </form>
   );
 }

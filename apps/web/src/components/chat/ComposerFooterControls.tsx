@@ -1,11 +1,14 @@
 import type { ModelSelection, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
+import { useAtom } from "@effect/atom-react";
+import { BotIcon } from "lucide-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { composerAutonomousAtom } from "./composerAutonomous";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
@@ -95,6 +98,35 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
 
   return accessDisplay === "hidden" ? null : permissionsChip;
 });
+
+/** Thread or Autonomous: a new thread to follow here, or a task Item that reports back on Home. */
+export function ComposerAutonomousToggle(props: { size: "sm" | "xs" }) {
+  const gt = useGT();
+  const [autonomous, setAutonomous] = useAtom(composerAutonomousAtom);
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <ComposerControl
+            size={props.size}
+            aria-pressed={autonomous}
+            onClick={() => setAutonomous(!autonomous)}
+          />
+        }
+      >
+        <ComposerControlIcon icon={BotIcon} size={props.size} />
+        <span data-composer-control-label>
+          <T context="composer toggle: send as a task that runs on its own">Autonomous</T>
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side="top">
+        {autonomous
+          ? gt`Sends as a task that runs on its own in a worktree and reports back on Home.`
+          : gt`Sends as a thread you follow here. Turn on to send as an autonomous task.`}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
 
 /**
  * Permission modes as one horizontal toggle, with the shown mode named below.

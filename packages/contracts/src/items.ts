@@ -4,9 +4,13 @@ import {
   ForwardCompatibleArray,
   IsoDateTime,
   ProjectId,
+  RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2UserInputQuestion } from "./orchestrationV2.ts";
+import { ProviderUserInputAnswers } from "./providerPolicy.ts";
 
 export const ItemId = TrimmedNonEmptyString.pipe(Schema.brand("ItemId"));
 export type ItemId = typeof ItemId.Type;
@@ -59,6 +63,16 @@ export const ItemExternalRef = Schema.Union([
     messageId: Schema.optional(Schema.String),
     draftId: Schema.optional(Schema.String),
   }),
+  /** A decision Item's provider request, with what the panel shows of it. */
+  Schema.Struct({
+    type: Schema.Literal("runtime_request"),
+    threadId: ThreadId,
+    requestId: RuntimeRequestId,
+    requestKind: Schema.String,
+    tool: Schema.optional(Schema.String),
+    detail: Schema.optional(Schema.String),
+    questions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)),
+  }),
 ]);
 export type ItemExternalRef = typeof ItemExternalRef.Type;
 
@@ -70,6 +84,10 @@ export const ItemDraft = Schema.Struct({
 });
 export type ItemDraft = typeof ItemDraft.Type;
 
+/** Why a run left its Item needing me: it failed, or it ended without reporting an outcome. */
+export const ItemFlag = Schema.Literals(["failed", "no_outcome"]);
+export type ItemFlag = typeof ItemFlag.Type;
+
 const ItemTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(80));
 
 const itemSummaryFields = {
@@ -80,6 +98,7 @@ const itemSummaryFields = {
   title: ItemTitle,
   need: Schema.NullOr(Schema.String),
   outcome: Schema.NullOr(Schema.String),
+  flag: Schema.NullOr(ItemFlag),
   externalRef: Schema.NullOr(ItemExternalRef),
   /** The first is the primary thread. */
   threadIds: Schema.Array(ThreadId),
@@ -133,6 +152,10 @@ export const ItemCreateInput = Schema.Struct({
   draft: Schema.optional(ItemDraft),
   threadIds: Schema.optional(Schema.Array(ThreadId)),
   projectId: Schema.optional(ProjectId),
+  /** With `kind: "task"`, starts an agent on this in `projectId` and links its thread. */
+  prompt: Schema.optional(TrimmedNonEmptyString),
+  /** The task's model; the project's default when absent. */
+  modelSelection: Schema.optional(ModelSelection),
 });
 export type ItemCreateInput = typeof ItemCreateInput.Type;
 
@@ -150,12 +173,24 @@ export const ItemAction = Schema.Union([
   Schema.Struct({ type: Schema.Literal("complete"), outcome: Schema.optional(Schema.String) }),
   /** Replaces the draft text; the status stays as it is. */
   Schema.Struct({ type: Schema.Literal("editDraft"), text: Schema.String }),
+  /** Decision Items answer their provider request the way the thread would. */
+  Schema.Struct({ type: Schema.Literal("approve") }),
+  Schema.Struct({ type: Schema.Literal("deny") }),
+  Schema.Struct({ type: Schema.Literal("answer"), answers: ProviderUserInputAnswers }),
+  /** Sends a failed task's thread another turn. */
+  Schema.Struct({ type: Schema.Literal("retry") }),
 ]);
 export type ItemAction = typeof ItemAction.Type;
 
+/** Actions that reach a thread rather than move status directly. */
+export type ItemThreadAction = Extract<
+  ItemAction,
+  { readonly type: "approve" | "deny" | "answer" | "retry" }
+>;
+
 /** Client actions that move status, plus the ones only producers (triage, run outcomes) take. */
 export type ItemTransition =
-  | Exclude<ItemAction["type"], "editDraft">
+  | Exclude<ItemAction["type"], "editDraft" | ItemThreadAction["type"]>
   | "start"
   | "drop"
   | "needs_you"
@@ -164,7 +199,8 @@ export type ItemTransition =
 export const ITEM_TRANSITIONS: Record<ItemTransition, Partial<Record<ItemStatus, ItemStatus>>> = {
   start: { triaging: "working" },
   drop: { triaging: "dropped" },
-  needs_you: { working: "needs_you" },
+  // needs_you again only restates why, as when a run fails while a decision is open.
+  needs_you: { working: "needs_you", needs_you: "needs_you" },
   resume: { needs_you: "working" },
   complete: { working: "done", needs_you: "done" },
   reopen: { done: "working" },
@@ -204,5 +240,19 @@ export class ItemStorageError extends Schema.TaggedError<ItemStorageError>()("It
   }
 }
 
-export const ItemError = Schema.Union([ItemNotFoundError, ItemTransitionError, ItemStorageError]);
+/** A task's thread could not be started, or a decision could not reach it. */
+export class ItemThreadError extends Schema.TaggedError<ItemThreadError>()("ItemThreadError", {
+  detail: Schema.String,
+}) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export const ItemError = Schema.Union([
+  ItemNotFoundError,
+  ItemTransitionError,
+  ItemStorageError,
+  ItemThreadError,
+]);
 export type ItemError = typeof ItemError.Type;

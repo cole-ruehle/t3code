@@ -1,4 +1,4 @@
-import type { ItemKind, ItemSource, ItemSummary } from "@t3tools/contracts";
+import type { ItemFlag, ItemKind, ItemSource, ItemSummary } from "@t3tools/contracts";
 import { msg, useMessages, type Msg } from "gt-react";
 import {
   BotIcon,
@@ -39,17 +39,28 @@ const KIND_BADGES: Record<
 
 const DRAFT_LABEL = msg({ context: "item kind, a drafted reply" })`Draft`;
 
+// A run's result outranks the kind: a task that failed or never reported reads as that.
+const FLAG_BADGES: Record<ItemFlag, (typeof KIND_BADGES)[ItemKind]> = {
+  failed: KIND_BADGES.failed,
+  no_outcome: {
+    label: msg({ context: "item badge, a task that ended silently" })`No outcome`,
+    variant: "warning",
+  },
+};
+
 export function ItemSourceIcon({ source, className }: { source: ItemSource; className?: string }) {
   const Icon = SOURCE_ICONS[source];
   return <Icon aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground", className)} />;
 }
 
-export function ItemKindBadge({ item }: { item: Pick<ItemSummary, "kind" | "hasDraft"> }) {
+export function ItemKindBadge({ item }: { item: Pick<ItemSummary, "kind" | "hasDraft" | "flag"> }) {
   const resolve = useMessages();
-  const badge = KIND_BADGES[item.kind];
+  const badge = item.flag === null ? KIND_BADGES[item.kind] : FLAG_BADGES[item.flag];
   return (
     <Badge variant={badge.variant} size="sm">
-      {resolve(item.kind === "reply" && item.hasDraft ? DRAFT_LABEL : badge.label)}
+      {resolve(
+        item.kind === "reply" && item.hasDraft && item.flag === null ? DRAFT_LABEL : badge.label,
+      )}
     </Badge>
   );
 }

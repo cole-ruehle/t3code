@@ -9,6 +9,7 @@ const ARROWS = [
   "triaging --drop--> dropped",
   "triaging --start--> working",
   "working --needs_you--> needs_you",
+  "needs_you --needs_you--> needs_you",
   "needs_you --resume--> working",
   "needs_you --complete--> done",
   "working --complete--> done",
