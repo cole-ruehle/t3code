@@ -1,6 +1,11 @@
-import { type ItemStreamEvent, type ItemSummary, WS_METHODS } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type ItemStreamEvent,
+  type ItemSummary,
+  WS_METHODS,
+} from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
-import type { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
@@ -24,19 +29,32 @@ const applyItemStreamEvent = (
 export function createWorkItemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
+  const workItemsLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:items:live",
+    tag: WS_METHODS.itemsSubscribe,
+    transform: (stream) =>
+      stream.pipe(
+        Stream.scan(() => noItems, applyItemStreamEvent),
+        Stream.drop(1),
+      ),
+  });
+  // An Item's live summary changes with every write, so the full Item refetches after each one.
+  const itemChanged = Atom.family((key: string) => {
+    const [environmentId, id] = JSON.parse(key) as [EnvironmentId, string];
+    return Atom.make(
+      (get) =>
+        AsyncResult.getOrElse(get(workItemsLive({ environmentId, input: {} })), () => noItems).find(
+          (item) => item.id === id,
+        )?.updatedAt ?? null,
+    );
+  });
   return {
-    workItemsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:items:live",
-      tag: WS_METHODS.itemsSubscribe,
-      transform: (stream) =>
-        stream.pipe(
-          Stream.scan(() => noItems, applyItemStreamEvent),
-          Stream.drop(1),
-        ),
-    }),
+    workItemsLive,
     workItem: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:items:get",
       tag: WS_METHODS.itemsGet,
+      refreshTrigger: ({ environmentId, input }) =>
+        itemChanged(JSON.stringify([environmentId, input.id])),
     }),
     createItem: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:items:create",

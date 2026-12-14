@@ -13,7 +13,8 @@ import { useEnvironmentItems, type EnvironmentItem } from "~/state/workItems";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams, isThreadRoutePathname } from "~/threadRoutes";
 import { countNeedsYou, partitionHomeItems } from "../home/homeOrdering";
-import { ItemSourceIcon, useOpenItem } from "../home/HomeSection";
+import { ItemSourceIcon } from "../home/HomeSection";
+import { useOpenItem } from "../item/useOpenItem";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSidebarMobile } from "../ui/sidebar";
 

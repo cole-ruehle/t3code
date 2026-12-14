@@ -3267,7 +3267,10 @@ export const layerWsRpc = (
         [WS_METHODS.itemsSubscribe]: (_input) => items.subscribe(),
         [WS_METHODS.itemsGet]: (input) => items.get(input.id),
         [WS_METHODS.itemsCreate]: (input) => items.create(input, "user"),
-        [WS_METHODS.itemsAct]: (input) => items.transition(input.id, input.action, "user"),
+        [WS_METHODS.itemsAct]: ({ id, action }) =>
+          action.type === "editDraft"
+            ? items.editDraft(id, action.text, "user")
+            : items.transition(id, action, "user"),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
           scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),

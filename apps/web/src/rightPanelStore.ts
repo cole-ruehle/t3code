@@ -35,6 +35,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "item",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -124,7 +125,31 @@ export type RightPanelSurface =
       environmentId: string;
       runId: string;
       title: string;
-    };
+    }
+  /** An Item beside whatever is in main; the title is the one it had when opened. */
+  | ItemSurface;
+
+export type ItemSurface = {
+  id: `item:${string}`;
+  kind: "item";
+  environmentId: string;
+  itemId: string;
+  title: string;
+};
+
+function itemSurface({
+  environmentId,
+  itemId,
+  title,
+}: Omit<ItemSurface, "id" | "kind">): ItemSurface {
+  return {
+    id: `item:${encodeURIComponent(environmentId)}:${encodeURIComponent(itemId)}`,
+    kind: "item",
+    environmentId,
+    itemId,
+    title,
+  };
+}
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
 
@@ -156,6 +181,12 @@ export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
 export const ISSUES_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("issues-panel"),
   ThreadId.make("issues-panel"),
+);
+
+/** Home's panel, which Items open in when no thread is in main. */
+export const HOME_PANEL_REF = scopeThreadRef(
+  EnvironmentId.make("home-panel"),
+  ThreadId.make("home-panel"),
 );
 
 /**
@@ -210,7 +241,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "item"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
@@ -252,6 +290,7 @@ interface RightPanelStoreState {
     },
   ) => void;
   openIssue: (ref: ScopedThreadRef, target: IssueSurfaceTarget) => void;
+  openItem: (ref: ScopedThreadRef, target: Omit<ItemSurface, "id" | "kind">) => void;
   /**
    * Makes `target` the panel's one tab, in place of the run it held. The panel opens only the
    * first time; after that it stays as the user left it.
@@ -340,6 +379,7 @@ const singletonSurface = (
     | "thread"
     | "linked-thread"
     | "workflow-run"
+    | "item"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -840,6 +880,14 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                         }),
                       ];
                     }
+                    if (surface.kind === "item") {
+                      const { environmentId, itemId, title } = surface;
+                      return typeof environmentId === "string" &&
+                        typeof itemId === "string" &&
+                        typeof title === "string"
+                        ? [itemSurface({ environmentId, itemId, title })]
+                        : [];
+                    }
                     if (surface.kind !== "terminal") return [surface];
                     if (
                       !("resourceId" in surface) ||
@@ -1208,6 +1256,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                   ),
                 }
               : next;
+          }),
+        ),
+      openItem: (ref, target) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const surface = itemSurface(target);
+            const next = upsertSurface(current, surface);
+            return {
+              ...next,
+              surfaces: next.surfaces.map((entry) => (entry.id === surface.id ? surface : entry)),
+            };
           }),
         ),
       openWorkflowRun: (ref, target) =>

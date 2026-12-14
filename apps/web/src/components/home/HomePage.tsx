@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { T, useGT, useMessages } from "gt-react";
@@ -6,6 +7,8 @@ import { useState, type FormEvent } from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
+import { shortcutLabelForCommand } from "~/keybindings";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 import {
   readLastUsedProjectKey,
   resolveDefaultProjectRef,
@@ -18,15 +21,20 @@ import { readProjects } from "~/state/entities";
 import { useEnvironmentItems } from "~/state/workItems";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { useUiStateStore } from "~/uiStateStore";
+import { PanelLayoutControls } from "../chat/PanelLayoutControls";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
 import { Textarea } from "../ui/textarea";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { HomeItemPanel, toggleHomePanel, useHomePanelState } from "./HomeItemPanel";
 import { HomeNeedsYou } from "./HomeNeedsYou";
 import { partitionHomeItems } from "./homeOrdering";
-import { HomeItemLine, HomeSection, HomeSectionEmpty, useOpenItem } from "./HomeSection";
+import { useOpenItem } from "../item/useOpenItem";
+import { HomeItemLine, HomeSection, HomeSectionEmpty } from "./HomeSection";
+
+const noop = () => undefined;
 
 export function HomePage() {
   const gt = useGT();
@@ -35,6 +43,8 @@ export function HomePage() {
   const now = Date.parse(nowIso);
   const items = useEnvironmentItems();
   const openItem = useOpenItem();
+  const panel = useHomePanelState();
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { needsYou, handled, inMotion, comingUp } = partitionHomeItems(items, now);
   const timeLabel = (iso: string) => (
     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -48,91 +58,123 @@ export function HomePage() {
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <WorkspacePageHeader electron={isElectron} className="bg-background">
-        <WorkspaceBreadcrumb ariaLabel={gt`Home breadcrumb`}>
-          <WorkspaceBreadcrumbItem current>
-            <h1 className="truncate">
-              <T context="the home screen">Home</T>
-            </h1>
-          </WorkspaceBreadcrumbItem>
-        </WorkspaceBreadcrumb>
-      </WorkspacePageHeader>
-      <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-        <WorkspacePageContainer className="gap-5">
-          <HomeComposer />
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="text-lg font-semibold">
-              <T>Since you left</T>
-            </h2>
-            <span className="text-sm text-muted-foreground">
-              {gt`${{ needs: needsYou.length }} need you · ${{ handled: handled.length }} handled · ${{ running: inMotion.length }} in motion`}
-            </span>
-          </div>
-          <HomeNeedsYou items={needsYou} now={now} onOpen={openItem} />
-          <div className="grid gap-5 sm:grid-cols-2">
-            <HomeSection title={gt`Handled`}>
-              {handled.length === 0 ? (
-                <HomeSectionEmpty>
-                  <T>Nothing handled today.</T>
-                </HomeSectionEmpty>
-              ) : (
-                handled.map((item) => (
-                  <HomeItemLine
-                    key={`${item.environmentId}:${item.id}`}
-                    item={item}
-                    onOpen={openItem}
-                    trailing={timeLabel(item.updatedAt)}
-                  />
-                ))
-              )}
-            </HomeSection>
-            <div className="flex min-w-0 flex-col gap-5">
-              <HomeSection title={gt`In motion`}>
-                {inMotion.length === 0 ? (
-                  <HomeSectionEmpty>
-                    <T>No agents are working on Items.</T>
-                  </HomeSectionEmpty>
-                ) : (
-                  inMotion.map((item) => (
-                    <HomeItemLine
-                      key={`${item.environmentId}:${item.id}`}
-                      item={item}
-                      onOpen={openItem}
-                      trailing={
-                        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          <span aria-hidden className="size-1.5 rounded-full bg-info" />
-                          {item.status === "triaging" ? gt`Triaging` : gt`Working`}
-                        </span>
-                      }
-                    />
-                  ))
-                )}
-              </HomeSection>
-              <HomeSection title={gt`Coming up`}>
-                {comingUp.length === 0 ? (
-                  <HomeSectionEmpty>
-                    <T>Nothing scheduled.</T>
-                  </HomeSectionEmpty>
-                ) : (
-                  comingUp.map((item) => (
-                    <HomeItemLine
-                      key={`${item.environmentId}:${item.id}`}
-                      item={item}
-                      onOpen={openItem}
-                      trailing={
-                        item.snoozedUntil ? (
-                          <span className="shrink-0 text-xs text-muted-foreground">
-                            {snoozeWakeLabel(item.snoozedUntil, { now: nowIso }, resolve)}
-                          </span>
-                        ) : null
-                      }
-                    />
-                  ))
-                )}
-              </HomeSection>
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+          <WorkspacePageHeader
+            electron={isElectron}
+            reserveNativeControls={!panel.isOpen}
+            className="bg-background"
+          >
+            <WorkspaceBreadcrumb ariaLabel={gt`Home breadcrumb`}>
+              <WorkspaceBreadcrumbItem current>
+                <h1 className="truncate">
+                  <T context="the home screen">Home</T>
+                </h1>
+              </WorkspaceBreadcrumbItem>
+            </WorkspaceBreadcrumb>
+            <div className="min-w-0 flex-1" />
+            <div
+              className="flex items-center gap-1 [-webkit-app-region:no-drag]"
+              data-workspace-titlebar-controls
+            >
+              <PanelLayoutControls
+                showTerminalControl={false}
+                showThreadPanelControl={false}
+                terminalAvailable={false}
+                terminalOpen={false}
+                terminalShortcutLabel={null}
+                threadPanelOpen={false}
+                threadPanelPresentation="inline"
+                threadPanelShortcutLabel={null}
+                onToggleThreadPanel={noop}
+                rightPanelAvailable={panel.surfaces.length > 0}
+                rightPanelOpen={panel.isOpen}
+                rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
+                rightPanelUnavailableLabel={gt`Open an Item first`}
+                onToggleTerminal={noop}
+                onToggleRightPanel={toggleHomePanel}
+              />
             </div>
+          </WorkspacePageHeader>
+          <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+            <WorkspacePageContainer className="gap-5">
+              <HomeComposer />
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="text-lg font-semibold">
+                  <T>Since you left</T>
+                </h2>
+                <span className="text-sm text-muted-foreground">
+                  {gt`${{ needs: needsYou.length }} need you · ${{ handled: handled.length }} handled · ${{ running: inMotion.length }} in motion`}
+                </span>
+              </div>
+              <HomeNeedsYou items={needsYou} now={now} onOpen={openItem} />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <HomeSection title={gt`Handled`}>
+                  {handled.length === 0 ? (
+                    <HomeSectionEmpty>
+                      <T>Nothing handled today.</T>
+                    </HomeSectionEmpty>
+                  ) : (
+                    handled.map((item) => (
+                      <HomeItemLine
+                        key={`${item.environmentId}:${item.id}`}
+                        item={item}
+                        onOpen={openItem}
+                        trailing={timeLabel(item.updatedAt)}
+                      />
+                    ))
+                  )}
+                </HomeSection>
+                <div className="flex min-w-0 flex-col gap-5">
+                  <HomeSection title={gt`In motion`}>
+                    {inMotion.length === 0 ? (
+                      <HomeSectionEmpty>
+                        <T>No agents are working on Items.</T>
+                      </HomeSectionEmpty>
+                    ) : (
+                      inMotion.map((item) => (
+                        <HomeItemLine
+                          key={`${item.environmentId}:${item.id}`}
+                          item={item}
+                          onOpen={openItem}
+                          trailing={
+                            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                              <span aria-hidden className="size-1.5 rounded-full bg-info" />
+                              {item.status === "triaging" ? gt`Triaging` : gt`Working`}
+                            </span>
+                          }
+                        />
+                      ))
+                    )}
+                  </HomeSection>
+                  <HomeSection title={gt`Coming up`}>
+                    {comingUp.length === 0 ? (
+                      <HomeSectionEmpty>
+                        <T>Nothing scheduled.</T>
+                      </HomeSectionEmpty>
+                    ) : (
+                      comingUp.map((item) => (
+                        <HomeItemLine
+                          key={`${item.environmentId}:${item.id}`}
+                          item={item}
+                          onOpen={openItem}
+                          trailing={
+                            item.snoozedUntil ? (
+                              <span className="shrink-0 text-xs text-muted-foreground">
+                                {snoozeWakeLabel(item.snoozedUntil, { now: nowIso }, resolve)}
+                              </span>
+                            ) : null
+                          }
+                        />
+                      ))
+                    )}
+                  </HomeSection>
+                </div>
+              </div>
+            </WorkspacePageContainer>
           </div>
-        </WorkspacePageContainer>
+        </div>
+        <HomeItemPanel />
       </div>
     </SidebarInset>
   );

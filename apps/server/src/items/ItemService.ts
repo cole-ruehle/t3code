@@ -36,7 +36,7 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import { type ItemTransition, nextItemStatus } from "./itemLifecycle.ts";
 
 export type ItemTransitionInput =
-  | ItemAction
+  | Exclude<ItemAction, { readonly type: "editDraft" }>
   | { readonly type: Exclude<ItemTransition, ItemAction["type"]> };
 
 // Bounds the subscription's first payload; older Items stay reachable through items.get.
@@ -56,6 +56,12 @@ export class ItemService extends Context.Service<
     readonly transition: (
       id: ItemId,
       action: ItemTransitionInput,
+      actor: ItemActor,
+    ) => Effect.Effect<Item, ItemError>;
+    /** Replaces the draft text without changing status; each save is a new revision. */
+    readonly editDraft: (
+      id: ItemId,
+      text: string,
       actor: ItemActor,
     ) => Effect.Effect<Item, ItemError>;
   }
@@ -259,6 +265,35 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const editDraft: ItemService["Service"]["editDraft"] = Effect.fn("ItemService.editDraft")(
+    function* (id, text, actor) {
+      yield* Effect.annotateCurrentSpan({ "item.id": id });
+      return yield* writer.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* requireItem(id);
+          if (current.draft?.text === text) return current;
+          const draft: ItemDraft = current.draft
+            ? { ...current.draft, text, revision: current.draft.revision + 1 }
+            : { text, attachments: [], provenance: [], revision: 1 };
+          const now = yield* nowIso;
+          const draftJson = yield* encodeDraft(draft).pipe(Effect.mapError(storageError("update")));
+          yield* Effect.all([
+            sql`UPDATE items SET draft_json = ${draftJson}, updated_at = ${now} WHERE id = ${id}`,
+            insertEvent({
+              id,
+              action: "editDraft",
+              actor,
+              from: current.status,
+              to: current.status,
+              at: now,
+            }),
+          ]).pipe(sql.withTransaction, Effect.mapError(storageError("update")));
+          return yield* publishCurrent(id);
+        }),
+      );
+    },
+  );
+
   // Snoozes live in the table, so ones that came due while the server was down wake on start.
   const wakeSnoozed = Effect.fn("ItemService.wakeSnoozed")(function* () {
     const now = yield* nowIso;
@@ -271,7 +306,7 @@ const make = Effect.gen(function* () {
   });
   yield* scheduler.register("item-snooze-wake", wakeSnoozed());
 
-  return ItemService.of({ subscribe, list, get, create, transition });
+  return ItemService.of({ subscribe, list, get, create, transition, editDraft });
 });
 
 export const layer = Layer.effect(ItemService, make);

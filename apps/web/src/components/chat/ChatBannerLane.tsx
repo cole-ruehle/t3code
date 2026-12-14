@@ -5,7 +5,16 @@ import type {
   ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
+import { T } from "gt-react";
+import { InboxIcon } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
+
+import { useClientSettings } from "~/hooks/useSettings";
+import { textDirection } from "~/textDirection";
+import { useThreadItem } from "~/state/workItems";
+import { useOpenItem } from "../item/useOpenItem";
+import { Alert, AlertAction, AlertDescription } from "../ui/alert";
+import { Button } from "../ui/button";
 import {
   dismissProviderStatusBannerForSession,
   ProviderStatusBanner,
@@ -41,8 +50,12 @@ export function ChatBannerLane(props: {
     setThreadError,
     setThreadErrorBannerDismissTick,
   } = props;
+  const itemsEnabled = useClientSettings((settings) => settings.homeV2Enabled);
   return (
     <div className="chat-banner-lane pointer-events-none absolute top-0 z-30 flex flex-col">
+      {itemsEnabled ? (
+        <ItemThreadBanner environmentId={props.environmentId} threadId={threadId} />
+      ) : null}
       <ProviderStatusBanner
         environmentId={props.environmentId}
         status={providerStatus}
@@ -59,6 +72,32 @@ export function ChatBannerLane(props: {
           setThreadErrorBannerDismissTick((tick) => tick + 1);
         }}
       />
+    </div>
+  );
+}
+
+function ItemThreadBanner(props: { environmentId: EnvironmentId; threadId: ThreadId }) {
+  const item = useThreadItem(props.environmentId, props.threadId);
+  const openItem = useOpenItem();
+  if (item === null) return null;
+  return (
+    <div className="pointer-events-auto mx-auto w-fit max-w-[min(48rem,calc(100%-2rem))] pt-3">
+      <Alert surface="glass" size="compact">
+        <InboxIcon />
+        <AlertDescription>
+          <p className="truncate">
+            <T context="the Item a thread belongs to">Part of:</T>{" "}
+            <span className="font-medium text-foreground" dir={textDirection(item.title)}>
+              {item.title}
+            </span>
+          </p>
+        </AlertDescription>
+        <AlertAction>
+          <Button size="compact" variant="ghost" onClick={() => openItem(item)}>
+            <T>Show item</T>
+          </Button>
+        </AlertAction>
+      </Alert>
     </div>
   );
 }

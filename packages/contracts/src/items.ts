@@ -148,8 +148,31 @@ export const ItemAction = Schema.Union([
   Schema.Struct({ type: Schema.Literal("restore") }),
   Schema.Struct({ type: Schema.Literal("reopen") }),
   Schema.Struct({ type: Schema.Literal("complete"), outcome: Schema.optional(Schema.String) }),
+  /** Replaces the draft text; the status stays as it is. */
+  Schema.Struct({ type: Schema.Literal("editDraft"), text: Schema.String }),
 ]);
 export type ItemAction = typeof ItemAction.Type;
+
+/** Client actions that move status, plus the ones only producers (triage, run outcomes) take. */
+export type ItemTransition =
+  | Exclude<ItemAction["type"], "editDraft">
+  | "start"
+  | "drop"
+  | "needs_you"
+  | "resume";
+
+export const ITEM_TRANSITIONS: Record<ItemTransition, Partial<Record<ItemStatus, ItemStatus>>> = {
+  start: { triaging: "working" },
+  drop: { triaging: "dropped" },
+  needs_you: { working: "needs_you" },
+  resume: { needs_you: "working" },
+  complete: { working: "done", needs_you: "done" },
+  reopen: { done: "working" },
+  snooze: { needs_you: "snoozed" },
+  unsnooze: { snoozed: "needs_you" },
+  dismiss: { needs_you: "dismissed" },
+  restore: { dismissed: "needs_you", dropped: "needs_you" },
+};
 
 export const ItemActInput = Schema.Struct({ id: ItemId, action: ItemAction });
 export type ItemActInput = typeof ItemActInput.Type;

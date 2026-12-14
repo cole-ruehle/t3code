@@ -91,3 +91,38 @@ it.effect("streams a snapshot then deltas, and a snooze survives a restart and w
     }).pipe(Effect.scoped, Effect.provide(layerAt(dbPath)));
   });
 });
+
+it.effect("editDraft saves a new revision and an event without moving status", () => {
+  const dbPath = NodePath.join(
+    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-items-")),
+    "handled.sqlite",
+  );
+  return Effect.gen(function* () {
+    const service = yield* ItemService.ItemService;
+    const created = yield* service.create(
+      { kind: "reply", source: "me", title: "Answer Hannah", status: "needs_you" },
+      "user",
+    );
+    const events = yield* subscribed;
+    yield* Queue.take(events);
+
+    yield* service.editDraft(created.id, "First pass", "user");
+    yield* service.editDraft(created.id, "Second pass", "user");
+    yield* service.editDraft(created.id, "Second pass", "user");
+
+    expect(yield* Queue.take(events)).toMatchObject({
+      type: "upserted",
+      item: { id: created.id, status: "needs_you", hasDraft: true },
+    });
+    const { item, events: timeline } = yield* service.get(created.id);
+    expect(item).toMatchObject({
+      status: "needs_you",
+      draft: { text: "Second pass", revision: 2 },
+    });
+    expect(timeline.map((event) => [event.action, event.toStatus])).toEqual([
+      ["create", "needs_you"],
+      ["editDraft", "needs_you"],
+      ["editDraft", "needs_you"],
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(layerAt(dbPath)));
+});

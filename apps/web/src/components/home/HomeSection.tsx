@@ -1,6 +1,4 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ItemKind, ItemSource, ItemSummary } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import { msg, useMessages, type Msg } from "gt-react";
 import {
   BotIcon,
@@ -15,7 +13,6 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import type { EnvironmentItem } from "~/state/workItems";
-import { buildThreadRouteParams } from "~/threadRoutes";
 import { Badge } from "../ui/badge";
 
 const SOURCE_ICONS: Record<ItemSource, LucideIcon> = {
@@ -57,19 +54,6 @@ export function ItemKindBadge({ item }: { item: Pick<ItemSummary, "kind" | "hasD
   );
 }
 
-/** Opens an Item's primary thread; the Item panel replaces this. */
-export function useOpenItem() {
-  const navigate = useNavigate();
-  return (item: EnvironmentItem) => {
-    const [threadId] = item.threadIds;
-    if (threadId === undefined) return;
-    void navigate({
-      to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(scopeThreadRef(item.environmentId, threadId)),
-    });
-  };
-}
-
 export function HomeSection({
   title,
   aside,
@@ -107,8 +91,7 @@ export function HomeItemLine({
     <button
       type="button"
       onClick={() => onOpen(item)}
-      aria-disabled={item.threadIds.length === 0}
-      className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm not-first:border-t hover:bg-accent focus-visible:bg-accent focus-visible:outline-none aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+      className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm not-first:border-t hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
     >
       <ItemSourceIcon source={item.source} />
       <span className="min-w-0 flex-1 truncate">{item.title}</span>

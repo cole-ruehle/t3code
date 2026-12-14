@@ -11,6 +11,9 @@ export const loadIssueDetailPanel = () =>
     default: module.IssueDetailPanel,
   }));
 
+export const loadItemPanel = () =>
+  import("../item/ItemPanel").then((module) => ({ default: module.ItemPanel }));
+
 export const loadThreadPullRequestsPanel = () =>
   import("../pullRequest/ThreadPullRequestsPanel").then((module) => ({
     default: module.ThreadPullRequestsPanel,
@@ -38,6 +41,9 @@ export function preloadRightPanelSurface(kind: RightPanelSurface["kind"]): void 
       return;
     case "pull-requests":
       preloadThreadPullRequestsPanel();
+      return;
+    case "item":
+      preloadChunk(loadItemPanel);
       return;
     default:
       return;

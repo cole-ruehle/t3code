@@ -35,6 +35,7 @@ import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import {
   loadIssueDetailPanel,
+  loadItemPanel,
   loadPullRequestDetailPanel,
   loadThreadPullRequestsPanel,
 } from "./rightPanelSurfacePreload";
@@ -50,6 +51,7 @@ const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
+const ItemPanel = lazy(() => trackRequiredChunkLoad(loadItemPanel));
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -254,6 +256,16 @@ export function RightPanelSurfaceContent(props: {
                 ...(host ? { host } : {}),
               });
             }}
+          />
+        </Suspense>
+      );
+    case "item":
+      return (
+        <Suspense fallback={null}>
+          <ItemPanel
+            key={surface.id}
+            environmentId={surface.environmentId as EnvironmentId}
+            itemId={surface.itemId}
           />
         </Suspense>
       );
