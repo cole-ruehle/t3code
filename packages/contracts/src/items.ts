@@ -1,0 +1,185 @@
+import * as Schema from "effect/Schema";
+
+import {
+  ForwardCompatibleArray,
+  IsoDateTime,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
+
+export const ItemId = TrimmedNonEmptyString.pipe(Schema.brand("ItemId"));
+export type ItemId = typeof ItemId.Type;
+
+export const ItemSource = Schema.Literals([
+  "me",
+  "slack",
+  "email",
+  "schedule",
+  "workflow",
+  "agent",
+]);
+export type ItemSource = typeof ItemSource.Type;
+
+export const ItemKind = Schema.Literals([
+  "reply",
+  "invite",
+  "task",
+  "decision",
+  "permission_review",
+  "failed",
+  "digest",
+]);
+export type ItemKind = typeof ItemKind.Type;
+
+export const ItemStatus = Schema.Literals([
+  "triaging",
+  "working",
+  "needs_you",
+  "snoozed",
+  "dismissed",
+  "dropped",
+  "done",
+]);
+export type ItemStatus = typeof ItemStatus.Type;
+
+export const ItemExternalRef = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("slack"),
+    teamId: Schema.String,
+    channel: Schema.String,
+    ts: Schema.String,
+    threadTs: Schema.optional(Schema.String),
+    permalink: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("email"),
+    account: Schema.String,
+    threadId: Schema.String,
+    messageId: Schema.optional(Schema.String),
+    draftId: Schema.optional(Schema.String),
+  }),
+]);
+export type ItemExternalRef = typeof ItemExternalRef.Type;
+
+export const ItemDraft = Schema.Struct({
+  text: Schema.String,
+  attachments: Schema.Array(Schema.String),
+  provenance: Schema.Array(Schema.String),
+  revision: Schema.Int,
+});
+export type ItemDraft = typeof ItemDraft.Type;
+
+const ItemTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(80));
+
+const itemSummaryFields = {
+  id: ItemId,
+  kind: ItemKind,
+  source: ItemSource,
+  status: ItemStatus,
+  title: ItemTitle,
+  need: Schema.NullOr(Schema.String),
+  outcome: Schema.NullOr(Schema.String),
+  externalRef: Schema.NullOr(ItemExternalRef),
+  /** The first is the primary thread. */
+  threadIds: Schema.Array(ThreadId),
+  projectId: Schema.NullOr(ProjectId),
+  snoozedUntil: Schema.NullOr(IsoDateTime),
+  seenAt: Schema.NullOr(IsoDateTime),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+};
+
+/** What lists carry: never the draft body. */
+export const ItemSummary = Schema.Struct({ ...itemSummaryFields, hasDraft: Schema.Boolean });
+export type ItemSummary = typeof ItemSummary.Type;
+
+export const Item = Schema.Struct({ ...itemSummaryFields, draft: Schema.NullOr(ItemDraft) });
+export type Item = typeof Item.Type;
+
+export const ItemActor = Schema.Literals(["user", "agent", "system"]);
+export type ItemActor = typeof ItemActor.Type;
+
+export const ItemEvent = Schema.Struct({
+  action: Schema.String,
+  actor: ItemActor,
+  fromStatus: Schema.NullOr(ItemStatus),
+  toStatus: ItemStatus,
+  at: IsoDateTime,
+});
+export type ItemEvent = typeof ItemEvent.Type;
+
+export const ItemDetail = Schema.Struct({ item: Item, events: Schema.Array(ItemEvent) });
+export type ItemDetail = typeof ItemDetail.Type;
+
+export const ItemSubscribeInput = Schema.Struct({});
+
+export const ItemStreamEvent = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("snapshot"), items: ForwardCompatibleArray(ItemSummary) }),
+  Schema.Struct({ type: Schema.Literal("upserted"), item: ItemSummary }),
+]);
+export type ItemStreamEvent = typeof ItemStreamEvent.Type;
+
+export const ItemGetInput = Schema.Struct({ id: ItemId });
+
+export const ItemCreateInput = Schema.Struct({
+  kind: ItemKind,
+  source: ItemSource,
+  title: ItemTitle,
+  /** Producers that already know the Item needs work or a person skip triage. */
+  status: Schema.optional(Schema.Literals(["triaging", "working", "needs_you"])),
+  need: Schema.optional(Schema.String),
+  externalRef: Schema.optional(ItemExternalRef),
+  draft: Schema.optional(ItemDraft),
+  threadIds: Schema.optional(Schema.Array(ThreadId)),
+  projectId: Schema.optional(ProjectId),
+});
+export type ItemCreateInput = typeof ItemCreateInput.Type;
+
+export const ItemAction = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("snooze"),
+    until: IsoDateTime.check(
+      Schema.makeFilter((value) => !Number.isNaN(Date.parse(value)) || "Expected an ISO date."),
+    ),
+  }),
+  Schema.Struct({ type: Schema.Literal("unsnooze") }),
+  Schema.Struct({ type: Schema.Literal("dismiss") }),
+  Schema.Struct({ type: Schema.Literal("restore") }),
+  Schema.Struct({ type: Schema.Literal("reopen") }),
+  Schema.Struct({ type: Schema.Literal("complete"), outcome: Schema.optional(Schema.String) }),
+]);
+export type ItemAction = typeof ItemAction.Type;
+
+export const ItemActInput = Schema.Struct({ id: ItemId, action: ItemAction });
+export type ItemActInput = typeof ItemActInput.Type;
+
+export class ItemNotFoundError extends Schema.TaggedError<ItemNotFoundError>()(
+  "ItemNotFoundError",
+  { id: ItemId },
+) {
+  override get message(): string {
+    return `Item ${this.id} was not found.`;
+  }
+}
+
+export class ItemTransitionError extends Schema.TaggedError<ItemTransitionError>()(
+  "ItemTransitionError",
+  { from: ItemStatus, action: Schema.String },
+) {
+  override get message(): string {
+    return `An Item that is ${this.from} cannot ${this.action}.`;
+  }
+}
+
+export class ItemStorageError extends Schema.TaggedError<ItemStorageError>()("ItemStorageError", {
+  operation: Schema.String,
+  cause: Schema.Defect(),
+}) {
+  override get message(): string {
+    return `Could not ${this.operation} Items.`;
+  }
+}
+
+export const ItemError = Schema.Union([ItemNotFoundError, ItemTransitionError, ItemStorageError]);
+export type ItemError = typeof ItemError.Type;

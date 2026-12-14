@@ -40,6 +40,8 @@ import * as HostPowerMonitor from "./background/HostPowerMonitor.ts";
 import * as KeepAwake from "./background/KeepAwake.ts";
 import * as ServerConfig from "./config.ts";
 import * as HandledDatabase from "./handled/HandledDatabase.ts";
+import * as ItemService from "./items/ItemService.ts";
+import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
 import { withRootRequestSpans, withUntracedRequests } from "./http.ts";
 import * as ServerHttp from "./http.ts";
@@ -788,7 +790,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
   layerThreadPullRequestWorker,
   KeepAwake.layer,
-  HandledDatabase.layer,
+  ItemService.layer.pipe(Layer.provideMerge(HandledDatabase.layer), Layer.provide(Scheduler.layer)),
   DelegatedTaskAnalytics.layer,
   Layer.effectDiscard(
     Effect.gen(function* () {

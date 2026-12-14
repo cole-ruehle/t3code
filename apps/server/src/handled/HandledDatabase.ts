@@ -8,12 +8,14 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import * as ServerConfig from "../config.ts";
 import Migration0001 from "./migrations/001_Init.ts";
+import Migration0002 from "./migrations/002_Items.ts";
 
 // Fork-owned tables live in their own file with their own migration list: upstream's migrator
 // refuses databases that recorded migration ids it doesn't know, and fork ids would collide with
 // upstream's next ones.
 const migrations = Migrator.fromRecord({
   "1_Init": Migration0001,
+  "2_Items": Migration0002,
 });
 
 export class HandledDatabase extends Context.Service<

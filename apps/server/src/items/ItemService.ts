@@ -1,0 +1,277 @@
+import {
+  type ItemAction,
+  ItemActor,
+  type ItemCreateInput,
+  type ItemDetail,
+  ItemDraft,
+  ItemEvent,
+  ItemExternalRef,
+  ItemId,
+  ItemKind,
+  ItemNotFoundError,
+  ItemSource,
+  ItemStatus,
+  ItemStorageError,
+  type ItemStreamEvent,
+  type ItemSummary,
+  type ItemError,
+  type Item,
+  IsoDateTime,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as SqlSchema from "effect/sql/SqlSchema";
+import * as Stream from "effect/Stream";
+
+import * as HandledDatabase from "../handled/HandledDatabase.ts";
+import * as Scheduler from "../scheduling/Scheduler.ts";
+import { type ItemTransition, nextItemStatus } from "./itemLifecycle.ts";
+
+export type ItemTransitionInput =
+  | ItemAction
+  | { readonly type: Exclude<ItemTransition, ItemAction["type"]> };
+
+// Bounds the subscription's first payload; older Items stay reachable through items.get.
+const SNAPSHOT_LIMIT = 500;
+
+export class ItemService extends Context.Service<
+  ItemService,
+  {
+    /** The newest Items as one snapshot, then each changed Item as it changes. */
+    readonly subscribe: () => Stream.Stream<ItemStreamEvent, ItemError>;
+    readonly list: (input: {
+      readonly statuses?: ReadonlyArray<ItemStatus> | undefined;
+      readonly limit: number;
+    }) => Effect.Effect<ReadonlyArray<ItemSummary>, ItemError>;
+    readonly get: (id: ItemId) => Effect.Effect<ItemDetail, ItemError>;
+    readonly create: (input: ItemCreateInput, actor: ItemActor) => Effect.Effect<Item, ItemError>;
+    readonly transition: (
+      id: ItemId,
+      action: ItemTransitionInput,
+      actor: ItemActor,
+    ) => Effect.Effect<Item, ItemError>;
+  }
+>()("t3/items/ItemService") {}
+
+const ItemRow = Schema.Struct({
+  id: ItemId,
+  kind: ItemKind,
+  source: ItemSource,
+  status: ItemStatus,
+  title: Schema.String,
+  need: Schema.NullOr(Schema.String),
+  outcome: Schema.NullOr(Schema.String),
+  externalRef: Schema.NullOr(Schema.fromJsonString(ItemExternalRef)),
+  threadIds: Schema.fromJsonString(Schema.Array(ThreadId)),
+  projectId: Schema.NullOr(ProjectId),
+  snoozedUntil: Schema.NullOr(IsoDateTime),
+  seenAt: Schema.NullOr(IsoDateTime),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+  draft: Schema.NullOr(Schema.fromJsonString(ItemDraft)),
+});
+
+const toSummary = ({ draft, ...item }: Item): ItemSummary => ({
+  ...item,
+  hasDraft: draft !== null,
+});
+
+const storageError = (operation: string) => (cause: unknown) =>
+  new ItemStorageError({ operation, cause });
+
+const make = Effect.gen(function* () {
+  const { sql } = yield* HandledDatabase.HandledDatabase;
+  const random = yield* SecureRandom.SecureRandom;
+  const scheduler = yield* Scheduler.Scheduler;
+  const changes = yield* PubSub.unbounded<ItemSummary>();
+  // Transitions read a status and then write; one writer keeps two actions from both passing.
+  const writer = yield* Semaphore.make(1);
+
+  const selectItems = sql`
+    SELECT
+      id, kind, source, status, title, need, outcome,
+      external_ref_json AS "externalRef",
+      (
+        SELECT json_group_array(thread_id ORDER BY is_primary DESC, rowid)
+        FROM item_threads WHERE item_threads.item_id = items.id
+      ) AS "threadIds",
+      project_id AS "projectId",
+      snoozed_until AS "snoozedUntil",
+      seen_at AS "seenAt",
+      created_at AS "createdAt",
+      updated_at AS "updatedAt",
+      draft_json AS "draft"
+    FROM items
+  `;
+
+  const findItem = SqlSchema.findOneOption({
+    Request: ItemId,
+    Result: ItemRow,
+    execute: (id) => sql`${selectItems} WHERE id = ${id}`,
+  });
+
+  const findEvents = SqlSchema.findAll({
+    Request: ItemId,
+    Result: ItemEvent,
+    execute: (id) => sql`
+      SELECT action, actor, from_status AS "fromStatus", to_status AS "toStatus", created_at AS "at"
+      FROM item_events WHERE item_id = ${id} ORDER BY id
+    `,
+  });
+
+  const listRows = SqlSchema.findAll({
+    Request: Schema.Struct({ statuses: Schema.Array(ItemStatus), limit: Schema.Int }),
+    Result: ItemRow,
+    execute: ({ statuses, limit }) => sql`
+      ${selectItems}
+      ${statuses.length === 0 ? sql`` : sql`WHERE ${sql.in("status", statuses)}`}
+      ORDER BY updated_at DESC LIMIT ${limit}
+    `,
+  });
+
+  const requireItem = (id: ItemId) =>
+    findItem(id).pipe(
+      Effect.mapError(storageError("read")),
+      Effect.flatMap((item) =>
+        item._tag === "Some"
+          ? Effect.succeed(item.value)
+          : Effect.fail(new ItemNotFoundError({ id })),
+      ),
+    );
+
+  const insertEvent = (event: {
+    readonly id: ItemId;
+    readonly action: string;
+    readonly actor: ItemActor;
+    readonly from: ItemStatus | null;
+    readonly to: ItemStatus;
+    readonly at: string;
+  }) => sql`
+    INSERT INTO item_events (item_id, action, actor, from_status, to_status, created_at)
+    VALUES (${event.id}, ${event.action}, ${event.actor}, ${event.from}, ${event.to}, ${event.at})
+  `;
+
+  const publishCurrent = (id: ItemId) =>
+    requireItem(id).pipe(Effect.tap((item) => PubSub.publish(changes, toSummary(item))));
+
+  const encodeDraft = Schema.encodeEffect(ItemRow.fields.draft);
+  const encodeExternalRef = Schema.encodeEffect(ItemRow.fields.externalRef);
+
+  const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+
+  const list: ItemService["Service"]["list"] = Effect.fn("ItemService.list")(function* (input) {
+    const rows = yield* listRows({ statuses: input.statuses ?? [], limit: input.limit }).pipe(
+      Effect.mapError(storageError("list")),
+    );
+    return rows.map(toSummary);
+  });
+
+  const subscribe: ItemService["Service"]["subscribe"] = () =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        // Subscribe before reading so a change made during the read is still delivered.
+        const subscription = yield* PubSub.subscribe(changes);
+        return Stream.concat(
+          Stream.fromEffect(
+            list({ limit: SNAPSHOT_LIMIT }).pipe(
+              Effect.map((items): ItemStreamEvent => ({ type: "snapshot", items })),
+            ),
+          ),
+          Stream.fromSubscription(subscription).pipe(
+            Stream.map((item): ItemStreamEvent => ({ type: "upserted", item })),
+          ),
+        );
+      }),
+    );
+
+  const get: ItemService["Service"]["get"] = Effect.fn("ItemService.get")(function* (id) {
+    const item = yield* requireItem(id);
+    const events = yield* findEvents(id).pipe(Effect.mapError(storageError("read")));
+    return { item, events };
+  });
+
+  const create: ItemService["Service"]["create"] = Effect.fn("ItemService.create")(
+    function* (input, actor) {
+      const id = ItemId.make(`item:${yield* random.uuidV4()}`);
+      const status = input.status ?? "triaging";
+      const now = yield* nowIso;
+      const threadIds = [...new Set(input.threadIds ?? [])];
+      const [draftJson, externalRefJson] = yield* Effect.all([
+        encodeDraft(input.draft ?? null),
+        encodeExternalRef(input.externalRef ?? null),
+      ]).pipe(Effect.mapError(storageError("create")));
+      yield* Effect.all([
+        sql`
+          INSERT INTO items (
+            id, kind, source, status, title, need, draft_json, external_ref_json, project_id,
+            created_at, updated_at
+          ) VALUES (
+            ${id}, ${input.kind}, ${input.source}, ${status}, ${input.title}, ${input.need ?? null},
+            ${draftJson}, ${externalRefJson},
+            ${input.projectId ?? null}, ${now}, ${now}
+          )
+        `,
+        ...threadIds.map(
+          (threadId, index) => sql`
+            INSERT INTO item_threads (item_id, thread_id, is_primary)
+            VALUES (${id}, ${threadId}, ${index === 0 ? 1 : 0})
+          `,
+        ),
+        insertEvent({ id, action: "create", actor, from: null, to: status, at: now }),
+      ]).pipe(sql.withTransaction, Effect.mapError(storageError("create")));
+      return yield* publishCurrent(id);
+    },
+  );
+
+  const transition: ItemService["Service"]["transition"] = Effect.fn("ItemService.transition")(
+    function* (id, action, actor) {
+      yield* Effect.annotateCurrentSpan({ "item.id": id, "item.action": action.type });
+      return yield* writer.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* requireItem(id);
+          const to = yield* nextItemStatus(current.status, action.type);
+          const now = yield* nowIso;
+          const snoozedUntil =
+            action.type === "snooze" ? DateTime.formatIso(DateTime.makeUnsafe(action.until)) : null;
+          const outcome = action.type === "complete" ? (action.outcome ?? null) : null;
+          yield* Effect.all([
+            sql`
+              UPDATE items SET
+                status = ${to},
+                snoozed_until = ${snoozedUntil},
+                outcome = COALESCE(${outcome}, outcome),
+                updated_at = ${now}
+              WHERE id = ${id}
+            `,
+            insertEvent({ id, action: action.type, actor, from: current.status, to, at: now }),
+          ]).pipe(sql.withTransaction, Effect.mapError(storageError("update")));
+          return yield* publishCurrent(id);
+        }),
+      );
+    },
+  );
+
+  // Snoozes live in the table, so ones that came due while the server was down wake on start.
+  const wakeSnoozed = Effect.fn("ItemService.wakeSnoozed")(function* () {
+    const now = yield* nowIso;
+    const due = yield* sql<{ readonly id: ItemId }>`
+      SELECT id FROM items WHERE status = 'snoozed' AND snoozed_until <= ${now}
+    `.pipe(Effect.mapError(storageError("read")));
+    yield* Effect.forEach(due, ({ id }) => transition(id, { type: "unsnooze" }, "system"), {
+      discard: true,
+    });
+  });
+  yield* scheduler.register("item-snooze-wake", wakeSnoozed());
+
+  return ItemService.of({ subscribe, list, get, create, transition });
+});
+
+export const layer = Layer.effect(ItemService, make);

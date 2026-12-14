@@ -489,6 +489,16 @@ import {
   ScheduledTaskUpsertInput,
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
+import {
+  Item,
+  ItemActInput,
+  ItemCreateInput,
+  ItemDetail,
+  ItemError,
+  ItemGetInput,
+  ItemStreamEvent,
+  ItemSubscribeInput,
+} from "./items.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -694,6 +704,11 @@ export const WS_METHODS = {
   workflowsGetDefinition: "workflows.getDefinition",
   workflowsSaveDefinition: "workflows.saveDefinition",
   workflowsDeleteDefinition: "workflows.deleteDefinition",
+
+  itemsSubscribe: "items.subscribe",
+  itemsGet: "items.get",
+  itemsCreate: "items.create",
+  itemsAct: "items.act",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
@@ -2612,6 +2627,33 @@ const WsWorkflowsDeleteDefinitionRpc = Rpc.make(WS_METHODS.workflowsDeleteDefini
   error: EnvironmentAuthorizationError,
 });
 
+const ItemRpcError = Schema.Union([ItemError, EnvironmentAuthorizationError]);
+
+const WsItemsSubscribeRpc = Rpc.make(WS_METHODS.itemsSubscribe, {
+  payload: ItemSubscribeInput,
+  success: ItemStreamEvent,
+  error: ItemRpcError,
+  stream: true,
+});
+
+const WsItemsGetRpc = Rpc.make(WS_METHODS.itemsGet, {
+  payload: ItemGetInput,
+  success: ItemDetail,
+  error: ItemRpcError,
+});
+
+const WsItemsCreateRpc = Rpc.make(WS_METHODS.itemsCreate, {
+  payload: ItemCreateInput,
+  success: Item,
+  error: ItemRpcError,
+});
+
+const WsItemsActRpc = Rpc.make(WS_METHODS.itemsAct, {
+  payload: ItemActInput,
+  success: Item,
+  error: ItemRpcError,
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2805,6 +2847,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsGetDefinitionRpc,
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
+  WsItemsSubscribeRpc,
+  WsItemsGetRpc,
+  WsItemsCreateRpc,
+  WsItemsActRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
