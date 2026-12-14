@@ -20,10 +20,7 @@ const applyItemStreamEvent = (
     ? event.items
     : [event.item, ...items.filter((item) => item.id !== event.item.id)];
 
-/**
- * Items in an environment: a live summary list, one Item on demand, and the commands on them.
- * @public Home's UI is its first consumer, in a later slice.
- */
+/** Items in an environment: a live summary list, one Item on demand, and the commands on them. */
 export function createWorkItemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {

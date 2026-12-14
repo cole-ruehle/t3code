@@ -1,0 +1,192 @@
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
+import { T, useGT, useMessages } from "gt-react";
+import { ArrowUpIcon } from "lucide-react";
+import { useState, type FormEvent } from "react";
+
+import { openCommandPalette } from "~/commandPaletteBus";
+import { isElectron } from "~/env";
+import {
+  readLastUsedProjectKey,
+  resolveDefaultProjectRef,
+  useNewThreadHandler,
+} from "~/hooks/useHandleNewThread";
+import { useNowMinute } from "~/hooks/useNowMinute";
+import { getClientSettings } from "~/hooks/useSettings";
+import { workspaceAreaProps } from "~/lib/workspaceFocus";
+import { readProjects } from "~/state/entities";
+import { useEnvironmentItems } from "~/state/workItems";
+import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { useUiStateStore } from "~/uiStateStore";
+import { Button } from "../ui/button";
+import { SidebarInset } from "../ui/sidebar";
+import { Textarea } from "../ui/textarea";
+import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadcrumb";
+import { WorkspacePageContainer } from "../WorkspacePageContainer";
+import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { HomeNeedsYou } from "./HomeNeedsYou";
+import { partitionHomeItems } from "./homeOrdering";
+import { HomeItemLine, HomeSection, HomeSectionEmpty, useOpenItem } from "./HomeSection";
+
+export function HomePage() {
+  const gt = useGT();
+  const resolve = useMessages();
+  const nowIso = useNowMinute();
+  const now = Date.parse(nowIso);
+  const items = useEnvironmentItems();
+  const openItem = useOpenItem();
+  const { needsYou, handled, inMotion, comingUp } = partitionHomeItems(items, now);
+  const timeLabel = (iso: string) => (
+    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+      {formatRelativeTimeLabel(iso, now, resolve)}
+    </span>
+  );
+
+  return (
+    <SidebarInset
+      {...workspaceAreaProps("home", 1, gt({ context: "the home screen" })`Home`)}
+      role="main"
+      className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
+    >
+      <WorkspacePageHeader electron={isElectron} className="bg-background">
+        <WorkspaceBreadcrumb ariaLabel={gt`Home breadcrumb`}>
+          <WorkspaceBreadcrumbItem current>
+            <h1 className="truncate">
+              <T context="the home screen">Home</T>
+            </h1>
+          </WorkspaceBreadcrumbItem>
+        </WorkspaceBreadcrumb>
+      </WorkspacePageHeader>
+      <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+        <WorkspacePageContainer className="gap-5">
+          <HomeComposer />
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-lg font-semibold">
+              <T>Since you left</T>
+            </h2>
+            <span className="text-sm text-muted-foreground">
+              {gt`${{ needs: needsYou.length }} need you · ${{ handled: handled.length }} handled · ${{ running: inMotion.length }} in motion`}
+            </span>
+          </div>
+          <HomeNeedsYou items={needsYou} now={now} onOpen={openItem} />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <HomeSection title={gt`Handled`}>
+              {handled.length === 0 ? (
+                <HomeSectionEmpty>
+                  <T>Nothing handled today.</T>
+                </HomeSectionEmpty>
+              ) : (
+                handled.map((item) => (
+                  <HomeItemLine
+                    key={`${item.environmentId}:${item.id}`}
+                    item={item}
+                    onOpen={openItem}
+                    trailing={timeLabel(item.updatedAt)}
+                  />
+                ))
+              )}
+            </HomeSection>
+            <div className="flex min-w-0 flex-col gap-5">
+              <HomeSection title={gt`In motion`}>
+                {inMotion.length === 0 ? (
+                  <HomeSectionEmpty>
+                    <T>No agents are working on Items.</T>
+                  </HomeSectionEmpty>
+                ) : (
+                  inMotion.map((item) => (
+                    <HomeItemLine
+                      key={`${item.environmentId}:${item.id}`}
+                      item={item}
+                      onOpen={openItem}
+                      trailing={
+                        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <span aria-hidden className="size-1.5 rounded-full bg-info" />
+                          {item.status === "triaging" ? gt`Triaging` : gt`Working`}
+                        </span>
+                      }
+                    />
+                  ))
+                )}
+              </HomeSection>
+              <HomeSection title={gt`Coming up`}>
+                {comingUp.length === 0 ? (
+                  <HomeSectionEmpty>
+                    <T>Nothing scheduled.</T>
+                  </HomeSectionEmpty>
+                ) : (
+                  comingUp.map((item) => (
+                    <HomeItemLine
+                      key={`${item.environmentId}:${item.id}`}
+                      item={item}
+                      onOpen={openItem}
+                      trailing={
+                        item.snoozedUntil ? (
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {snoozeWakeLabel(item.snoozedUntil, { now: nowIso }, resolve)}
+                          </span>
+                        ) : null
+                      }
+                    />
+                  ))
+                )}
+              </HomeSection>
+            </div>
+          </div>
+        </WorkspacePageContainer>
+      </div>
+    </SidebarInset>
+  );
+}
+
+/**
+ * Starts a draft in the project a new thread would use, carrying the text, so the full composer
+ * picks the model and sends.
+ */
+function HomeComposer() {
+  const gt = useGT();
+  const handleNewThread = useNewThreadHandler();
+  const [prompt, setPrompt] = useState("");
+
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    const text = prompt.trim();
+    if (text.length === 0) return;
+    const projectRef = resolveDefaultProjectRef(
+      readProjects(),
+      useUiStateStore.getState().projectOrder,
+      readLastUsedProjectKey(),
+      true,
+      selectProjectGroupingSettings(getClientSettings()),
+    );
+    if (projectRef === null) {
+      openCommandPalette({ open: "new-thread-in" });
+      return;
+    }
+    void handleNewThread(projectRef, { prompt: text });
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col items-end gap-2">
+      <Textarea
+        value={prompt}
+        onChange={(event) => setPrompt(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            submit(event);
+          }
+        }}
+        rows={2}
+        placeholder={gt`What should get done?`}
+        aria-label={gt`Start a thread`}
+      />
+      <Button
+        type="submit"
+        size="icon-sm"
+        disabled={prompt.trim().length === 0}
+        aria-label={gt`Start thread`}
+      >
+        <ArrowUpIcon />
+      </Button>
+    </form>
+  );
+}

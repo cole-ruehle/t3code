@@ -10,12 +10,14 @@ import { isElectron } from "../env";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
 import { Button } from "../components/ui/button";
+import { HomePage } from "../components/home/HomePage";
 import { HostedEmptyState } from "../components/HostedEmptyState";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useClientSettings } from "../hooks/useSettings";
 import {
   readProject,
   useAllEnvironmentShellsBootstrapped,
@@ -34,13 +36,20 @@ const PRIMARY_STARTUP_TIMEOUT_MS = 5_000;
 function ChatIndexRouteView() {
   const { authGateState } = Route.useRouteContext();
   const { environments, isReady } = useEnvironments();
+  const homeV2Enabled = useClientSettings((settings) => settings.homeV2Enabled);
 
   if (authGateState.status === "hosted-static") {
     if (!isReady) return null;
     if (environments.length === 0) return <HostedEmptyState />;
   }
 
-  return <IndexDraftLanding />;
+  return homeV2Enabled ? <HomeLanding /> : <IndexDraftLanding />;
+}
+
+function HomeLanding() {
+  const hasProjects = useProjects().length > 0;
+  const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  return bootstrapped && !hasProjects ? <NoProjectsHero /> : <HomePage />;
 }
 
 function IndexDraftLanding() {
