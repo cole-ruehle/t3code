@@ -89,6 +89,7 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
+  ZapIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
@@ -2076,6 +2077,17 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "home.open",
       run: async () => {
         await navigate({ to: "/" });
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:automations",
+      searchTerms: ["automations", "rules", "permissions", "allow", "deny", "approvals"],
+      title: gt`Open Automations`,
+      icon: <ZapIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "automations.open",
+      run: async () => {
+        await navigate({ to: "/automations" });
       },
     });
   }

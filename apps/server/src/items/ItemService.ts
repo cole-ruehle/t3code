@@ -16,6 +16,7 @@ import {
   type ItemStreamEvent,
   type ItemSummary,
   type ItemError,
+  type ItemPermissionAction,
   type ItemThreadAction,
   type Item,
   IsoDateTime,
@@ -38,7 +39,7 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import { nextItemStatus } from "./itemLifecycle.ts";
 
 export type ItemTransitionInput =
-  | Exclude<ItemAction, { readonly type: "editDraft" } | ItemThreadAction>
+  | Exclude<ItemAction, { readonly type: "editDraft" } | ItemThreadAction | ItemPermissionAction>
   | { readonly type: "start" | "drop" | "resume" }
   | { readonly type: "needs_you"; readonly need?: string; readonly flag?: ItemFlag };
 

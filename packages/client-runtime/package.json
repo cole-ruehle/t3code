@@ -406,6 +406,10 @@
       "types": "./src/state/presence.ts",
       "default": "./src/state/presence.ts"
     },
+    "./state/permissions": {
+      "types": "./src/state/permissions.ts",
+      "default": "./src/state/permissions.ts"
+    },
     "./state/pull-requests": {
       "types": "./src/state/pullRequests.ts",
       "default": "./src/state/pullRequests.ts"

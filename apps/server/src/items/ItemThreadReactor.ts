@@ -9,10 +9,12 @@ import type {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as PermissionPolicy from "../permissions/PermissionPolicy.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ItemService from "./ItemService.ts";
 import type { ItemTransitionInput } from "./ItemService.ts";
@@ -57,7 +59,7 @@ const settledOutcome = (request: OrchestrationV2RuntimeRequest) => {
 const clip = (text: string) =>
   text.length <= TITLE_LIMIT ? text : `${text.slice(0, TITLE_LIMIT - 1).trimEnd()}…`;
 
-const decisionFor = (turnItem: RequestTurnItem, task: Item) => {
+const decisionFor = (turnItem: RequestTurnItem, task: Item, signature: string | undefined) => {
   if (turnItem.type === "user_input_request") {
     const question = turnItem.questions[0]?.question;
     return {
@@ -83,6 +85,7 @@ const decisionFor = (turnItem: RequestTurnItem, task: Item) => {
       requestKind: turnItem.requestKind,
       ...(turnItem.title === null ? {} : { tool: turnItem.title }),
       ...(detail === undefined ? {} : { detail }),
+      ...(signature === undefined ? {} : { signature }),
     },
   };
 };
@@ -90,6 +93,10 @@ const decisionFor = (turnItem: RequestTurnItem, task: Item) => {
 /** The reaction to one domain event, apart from the event stream so it can be driven directly. */
 export const makeHandle = Effect.gen(function* () {
   const items = yield* ItemService.ItemService;
+  // Optional so the reactor runs without the ledger, as in tests that drive it directly.
+  const policy = Option.getOrUndefined(
+    yield* Effect.serviceOption(PermissionPolicy.PermissionPolicy),
+  );
 
   // Another writer (a person acting on the Item) may have moved it first; that move stands.
   const move = (item: Item, action: ItemTransitionInput) =>
@@ -97,12 +104,15 @@ export const makeHandle = Effect.gen(function* () {
       .transition(item.id, action, "system")
       .pipe(Effect.catchTags({ ItemTransitionError: () => Effect.void }));
 
-  const raiseDecision = Effect.fnUntraced(function* (turnItem: RequestTurnItem) {
+  const raiseDecision = Effect.fnUntraced(function* (
+    turnItem: RequestTurnItem,
+    signature?: string,
+  ) {
     const linked = yield* items.linkedTo(turnItem.threadId);
     const task = linked.find(ownTask(turnItem.threadId));
     if (task === undefined) return;
     if (linked.some((item) => requestOf(item)?.requestId === turnItem.requestId)) return;
-    const decision = decisionFor(turnItem, task);
+    const decision = decisionFor(turnItem, task, signature);
     yield* items.create(
       {
         kind: "decision",
@@ -159,13 +169,12 @@ export const makeHandle = Effect.gen(function* () {
       switch (event.type) {
         case "turn-item.updated": {
           const turnItem = event.payload;
-          if (
-            (turnItem.type === "approval_request" || turnItem.type === "user_input_request") &&
-            turnItem.status === "waiting"
-          ) {
-            yield* raiseDecision(turnItem);
-          }
-          return;
+          if (turnItem.status !== "waiting") return;
+          if (turnItem.type === "user_input_request") return yield* raiseDecision(turnItem);
+          if (turnItem.type !== "approval_request") return;
+          const screened = policy === undefined ? null : yield* policy.screen(turnItem);
+          if (screened?.settled) return;
+          return yield* raiseDecision(turnItem, screened?.signature);
         }
         case "runtime-request.updated":
           if (event.payload.status !== "pending") {

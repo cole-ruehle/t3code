@@ -146,6 +146,7 @@ import {
   type ProviderApprovalFullAccessOverride,
   ProviderMcpSignInError,
   type ProviderApprovalOption,
+  type PermissionSubject,
   type ProviderApprovalPushHooks,
   ProviderDriverKind,
   type ProviderInstanceId,
@@ -223,6 +224,8 @@ import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryCl
 import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import * as PermissionHiding from "../../permissions/PermissionHiding.ts";
+import { claudeToolPattern } from "../../permissions/signature.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
@@ -4698,6 +4701,19 @@ function firstStringInputField(
   return undefined;
 }
 
+function claudePermissionSubject(
+  toolName: string,
+  input: ClaudeNativeToolInput,
+): PermissionSubject {
+  const path = firstStringInputField(input, ["file_path", "notebook_path", "path"]);
+  const url = firstStringInputField(input, ["url"]);
+  return {
+    tool: toolName,
+    ...(path === undefined ? {} : { path: path.slice(0, 1000) }),
+    ...(url === undefined ? {} : { url: url.slice(0, 1000) }),
+  };
+}
+
 function jsonStringifyForTool(value: unknown): string {
   if (typeof value === "string") {
     return value;
@@ -6770,6 +6786,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const permissionHiding = yield* Effect.serviceOption(PermissionHiding.PermissionHiding);
+  // Ask-every-time rules, while nobody is there to ask, leave the session's tool list at open.
+  const hiddenTools = (threadId: ThreadId) =>
+    Option.isNone(permissionHiding)
+      ? Effect.succeed([])
+      : permissionHiding.value
+          .hidden(threadId)
+          .pipe(
+            Effect.map((signatures) =>
+              signatures.flatMap((signature) => claudeToolPattern(signature) ?? []),
+            ),
+          );
   const { attachmentsDir, fileSystem, path, random, idAllocator, queryRunner } = adapterOptions;
   const loadModelCatalog = (
     adapterOptions.modelCatalog ?? Effect.succeed(BUNDLED_CLAUDE_MODEL_CATALOG)
@@ -10761,7 +10789,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly pushHooks?: ProviderApprovalPushHooks | undefined;
           readonly options?: ReadonlyArray<ProviderApprovalOption>;
           readonly presentation?: ReturnType<typeof claudeApprovalPresentation>;
-
+          readonly subject?: PermissionSubject;
           readonly questions?: ReadonlyArray<OrchestrationV2UserInputQuestion>;
         }) {
           const createdAt = yield* DateTime.now;
@@ -10854,6 +10882,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   ...(input.appName === undefined ? {} : { appName: input.appName }),
                   ...(input.pushHooks === undefined ? {} : { pushHooks: input.pushHooks }),
                   ...(input.options === undefined ? {} : { options: input.options }),
+                  ...(input.subject === undefined ? {} : { subject: input.subject }),
                   ...input.presentation,
                 }
               : {
@@ -14781,6 +14810,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               prompt,
               callbackOptions,
             }),
+            subject: claudePermissionSubject(toolName, nativeToolInput),
           });
           const decision = yield* Deferred.make<ClaudeApprovalResponse, never>();
           yield* Ref.update(pendingRuntimeRequests, (current) => {
@@ -15577,6 +15607,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : claudeSdkLaunchArgSettings(launchArgSettings),
             mcpOverrides.sdkSettings,
           );
+          const disallowedTools = yield* hiddenTools(turnInput.threadId);
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
             modelSelection: turnInput.modelSelection,
@@ -15610,6 +15641,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(mcpOverrides.mcpServers === undefined
               ? {}
               : { mcpServers: mcpOverrides.mcpServers }),
+            ...(disallowedTools.length === 0 ? {} : { disallowedTools }),
             browserToolsAvailable: mcpSession?.capabilities?.has("preview") === true,
             deviceToolsAvailable: mcpSession?.capabilities?.has("device") === true,
             permissionMode: queryPolicy.permissionMode,

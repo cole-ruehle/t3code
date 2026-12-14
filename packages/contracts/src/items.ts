@@ -10,6 +10,7 @@ import {
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2UserInputQuestion } from "./orchestrationV2.ts";
+import { PermissionRuleChange, PermissionSignature } from "./permissions.ts";
 import { ProviderUserInputAnswers } from "./providerPolicy.ts";
 
 export const ItemId = TrimmedNonEmptyString.pipe(Schema.brand("ItemId"));
@@ -72,6 +73,8 @@ export const ItemExternalRef = Schema.Union([
     tool: Schema.optional(Schema.String),
     detail: Schema.optional(Schema.String),
     questions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)),
+    /** The permission rule "Always allow" writes. */
+    signature: Schema.optional(PermissionSignature),
   }),
 ]);
 export type ItemExternalRef = typeof ItemExternalRef.Type;
@@ -179,6 +182,15 @@ export const ItemAction = Schema.Union([
   Schema.Struct({ type: Schema.Literal("answer"), answers: ProviderUserInputAnswers }),
   /** Sends a failed task's thread another turn. */
   Schema.Struct({ type: Schema.Literal("retry") }),
+  /** Writes a rule allowing the decision's request everywhere, then approves it. */
+  Schema.Struct({ type: Schema.Literal("alwaysAllow") }),
+  /** Permission reviews save rules for what they list. */
+  Schema.Struct({
+    type: Schema.Literal("setPermissionRules"),
+    changes: Schema.Array(PermissionRuleChange),
+  }),
+  /** Tells each thread a permission review lists that its newly allowed requests may run. */
+  Schema.Struct({ type: Schema.Literal("rerunBlocked") }),
 ]);
 export type ItemAction = typeof ItemAction.Type;
 
@@ -188,9 +200,18 @@ export type ItemThreadAction = Extract<
   { readonly type: "approve" | "deny" | "answer" | "retry" }
 >;
 
+/** Actions that go through the permission rules ledger. */
+export type ItemPermissionAction = Extract<
+  ItemAction,
+  { readonly type: "alwaysAllow" | "setPermissionRules" | "rerunBlocked" }
+>;
+
 /** Client actions that move status, plus the ones only producers (triage, run outcomes) take. */
 export type ItemTransition =
-  | Exclude<ItemAction["type"], "editDraft" | ItemThreadAction["type"]>
+  | Exclude<
+      ItemAction["type"],
+      "editDraft" | ItemThreadAction["type"] | ItemPermissionAction["type"]
+    >
   | "start"
   | "drop"
   | "needs_you"

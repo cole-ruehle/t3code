@@ -996,6 +996,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("away here presence idle lock screen minutes notifications")],
   },
   {
+    id: "auto-deny-minutes",
+    title: msg("Auto-deny after"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [msg("permission approval away timeout deny autonomous task minutes")],
+  },
+  {
     id: "background-activity",
     title: msg("Background activity"),
     to: "/settings/maintenance",

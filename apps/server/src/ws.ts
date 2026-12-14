@@ -166,6 +166,8 @@ import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as ItemService from "./items/ItemService.ts";
 import * as PresenceService from "./presence/PresenceService.ts";
 import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
+import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
+import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2122,6 +2124,8 @@ export const layerWsRpc = (
       const items = yield* ItemService.ItemService;
       const presence = yield* PresenceService.PresenceService;
       const itemTasks = yield* ItemTaskLauncher.ItemTaskLauncher;
+      const permissionPolicy = yield* PermissionPolicy.PermissionPolicy;
+      const permissionReview = yield* PermissionReview.PermissionReview;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3283,10 +3287,17 @@ export const layerWsRpc = (
             case "answer":
             case "retry":
               return itemTasks.act(id, action);
+            case "alwaysAllow":
+            case "setPermissionRules":
+            case "rerunBlocked":
+              return permissionPolicy.act(id, action);
             default:
               return items.transition(id, action, "user");
           }
         },
+        [WS_METHODS.permissionsSubscribeRules]: (_input) => permissionPolicy.rules,
+        [WS_METHODS.permissionsSetRules]: (input) => permissionPolicy.setRules(input.changes),
+        [WS_METHODS.permissionsReview]: (input) => permissionReview.review(input.id),
         [WS_METHODS.presenceSubscribe]: (_input) => presence.changes,
         [WS_METHODS.presencePing]: (_input) => presence.ping,
         [WS_METHODS.presenceSet]: (input) => presence.set(input.away),

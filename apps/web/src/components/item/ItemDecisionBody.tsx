@@ -131,6 +131,17 @@ export function ItemDecisionBody(props: {
               <Button size="sm" disabled={props.disabled} onClick={() => run({ type: "approve" })}>
                 <T context="verb, allow an agent's request this one time">Approve once</T>
               </Button>
+              {request.signature ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={props.disabled}
+                  title={request.signature}
+                  onClick={() => run({ type: "alwaysAllow" })}
+                >
+                  <T context="verb, approve and keep allowing this kind of request">Always allow</T>
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant="outline"

@@ -500,6 +500,13 @@ import {
   ItemSubscribeInput,
 } from "./items.ts";
 import {
+  PermissionReview,
+  PermissionRule,
+  PermissionRulesSetInput,
+  PermissionRulesSubscribeInput,
+  PermissionStorageError,
+} from "./permissions.ts";
+import {
   PresencePingInput,
   PresenceSetInput,
   PresenceState,
@@ -715,6 +722,10 @@ export const WS_METHODS = {
   itemsGet: "items.get",
   itemsCreate: "items.create",
   itemsAct: "items.act",
+
+  permissionsSubscribeRules: "permissions.subscribeRules",
+  permissionsSetRules: "permissions.setRules",
+  permissionsReview: "permissions.review",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2664,6 +2675,26 @@ const WsItemsActRpc = Rpc.make(WS_METHODS.itemsAct, {
   error: ItemRpcError,
 });
 
+const PermissionRpcError = Schema.Union([PermissionStorageError, EnvironmentAuthorizationError]);
+
+const WsPermissionsSubscribeRulesRpc = Rpc.make(WS_METHODS.permissionsSubscribeRules, {
+  payload: PermissionRulesSubscribeInput,
+  success: Schema.Array(PermissionRule),
+  error: PermissionRpcError,
+  stream: true,
+});
+
+const WsPermissionsSetRulesRpc = Rpc.make(WS_METHODS.permissionsSetRules, {
+  payload: PermissionRulesSetInput,
+  error: PermissionRpcError,
+});
+
+const WsPermissionsReviewRpc = Rpc.make(WS_METHODS.permissionsReview, {
+  payload: ItemGetInput,
+  success: PermissionReview,
+  error: PermissionRpcError,
+});
+
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
   payload: PresenceSubscribeInput,
   success: PresenceState,
@@ -2878,6 +2909,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsItemsGetRpc,
   WsItemsCreateRpc,
   WsItemsActRpc,
+  WsPermissionsSubscribeRulesRpc,
+  WsPermissionsSetRulesRpc,
+  WsPermissionsReviewRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

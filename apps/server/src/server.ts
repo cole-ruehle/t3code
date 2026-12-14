@@ -44,6 +44,9 @@ import * as ItemService from "./items/ItemService.ts";
 import * as PresenceService from "./presence/PresenceService.ts";
 import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
 import * as ItemThreadReactor from "./items/ItemThreadReactor.ts";
+import * as PermissionHiding from "./permissions/PermissionHiding.ts";
+import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
+import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
 import { withRootRequestSpans, withUntracedRequests } from "./http.ts";
@@ -803,7 +806,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Effect.gen(function* () {
       yield* (yield* ItemThreadReactor.ItemThreadReactor).start();
     }),
-  ).pipe(Layer.provide(ItemThreadReactor.layer), Layer.provideMerge(ItemTaskLauncher.layer)),
+  ).pipe(
+    Layer.provide(ItemThreadReactor.layer),
+    Layer.provideMerge(PermissionPolicy.layer.pipe(Layer.provide(Scheduler.layer))),
+    Layer.provideMerge(PermissionReview.layer),
+    Layer.provideMerge(ItemTaskLauncher.layer),
+  ),
   DelegatedTaskAnalytics.layer,
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -896,7 +904,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
   // One gate for the server, below hydration so the Claude adapter sees it: layers memoize by
   // reference, so the runtime layer shares it.
-  Layer.provideMerge(ProviderInstallationGate.layer),
+  // PermissionHiding too: Claude sessions read what to hide, which PermissionPolicy above decides.
+  Layer.provideMerge(Layer.merge(ProviderInstallationGate.layer, PermissionHiding.layer)),
   // Provider hydration builds the Claude runner, which reports agents to the same scanner the
   // terminal and preview layers share.
   Layer.provideMerge(layerPortScanner),

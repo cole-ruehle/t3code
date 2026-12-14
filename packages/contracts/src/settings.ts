@@ -159,6 +159,7 @@ export const AwayIdleMinutes = Schema.Int.check(Schema.isBetween({ minimum: 1, m
 export const KeepAwakeBatteryFloor = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: 100 }),
 );
+export const AutoDenyMinutes = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 240 }));
 
 export const GlassOpacity = Schema.Int.check(
   Schema.isBetween({
@@ -1493,6 +1494,8 @@ export const ServerSettings = Schema.Struct({
   awayIdleMinutes: AwayIdleMinutes.pipe(Schema.withDecodingDefault(Effect.succeed(10))),
   /** On battery, keep-awake lets the computer sleep once the charge reaches this percent. */
   keepAwakeBatteryFloor: KeepAwakeBatteryFloor.pipe(Schema.withDecodingDefault(Effect.succeed(20))),
+  /** While Away, a request nobody has a rule for is denied after this many minutes. */
+  autoDenyMinutes: AutoDenyMinutes.pipe(Schema.withDecodingDefault(Effect.succeed(15))),
   /** New T3 Connect device keys wait for approval from someone already trusted here. */
   requireConnectDeviceApproval: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -2250,6 +2253,7 @@ export const ServerSettingsPatch = Schema.Struct({
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
   awayIdleMinutes: Schema.optionalKey(AwayIdleMinutes),
   keepAwakeBatteryFloor: Schema.optionalKey(KeepAwakeBatteryFloor),
+  autoDenyMinutes: Schema.optionalKey(AutoDenyMinutes),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   enablePreviewTunnel: Schema.optionalKey(Schema.Boolean),

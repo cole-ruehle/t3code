@@ -56,6 +56,13 @@ export function createWorkItemEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId, input }) =>
         itemChanged(JSON.stringify([environmentId, input.id])),
     }),
+    /** What a Permission review Item lists; each denial it collects changes the Item. */
+    permissionReview: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:items:permission-review",
+      tag: WS_METHODS.permissionsReview,
+      refreshTrigger: ({ environmentId, input }) =>
+        itemChanged(JSON.stringify([environmentId, input.id])),
+    }),
     createItem: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:items:create",
       tag: WS_METHODS.itemsCreate,

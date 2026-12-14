@@ -10,6 +10,7 @@ import { ItemContext } from "./ItemContext";
 import { ItemDecisionBody } from "./ItemDecisionBody";
 import { ItemDraftEditor } from "./ItemDraftEditor";
 import { ItemHeader } from "./ItemHeader";
+import { ItemPermissionReviewBody } from "./ItemPermissionReviewBody";
 import { ItemTimeline } from "./ItemTimeline";
 
 /** One Item, read in full on open; every write to it refetches through its live summary. */
@@ -57,6 +58,14 @@ export function ItemPanel(props: { environmentId: EnvironmentId; itemId: string 
             environmentId={environmentId}
             item={item}
             request={item.externalRef}
+            disabled={!canAct}
+          />
+        ) : null}
+        {item.kind === "permission_review" ? (
+          <ItemPermissionReviewBody
+            key={item.id}
+            environmentId={environmentId}
+            item={item}
             disabled={!canAct}
           />
         ) : null}

@@ -657,6 +657,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.awayIdleMinutes !== DEFAULT_UNIFIED_SETTINGS.awayIdleMinutes
       ? [gt`Away after`]
       : []),
+    ...(settings.autoDenyMinutes !== DEFAULT_UNIFIED_SETTINGS.autoDenyMinutes
+      ? [gt`Auto-deny after`]
+      : []),
     ...(settings.defaultThreadEnvMode !== DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode
       ? [gt`New thread mode`]
       : []),
@@ -790,6 +793,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
       keepAwakeBatteryFloor: DEFAULT_UNIFIED_SETTINGS.keepAwakeBatteryFloor,
       awayIdleMinutes: DEFAULT_UNIFIED_SETTINGS.awayIdleMinutes,
+      autoDenyMinutes: DEFAULT_UNIFIED_SETTINGS.autoDenyMinutes,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
       providerHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
@@ -2630,6 +2634,31 @@ export function MaintenanceSettingsPanel() {
               max={240}
               aria-label={gt`Minutes before Away`}
               onCommit={(awayIdleMinutes) => updateSettings({ awayIdleMinutes })}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["autoDenyMinutes"]}
+          {...setting("auto-deny-minutes")}
+          description={gt`While Away, or in an autonomous task, deny an agent's request after this many minutes when no permission rule covers it. The agent continues another way.`}
+          resetAction={
+            settings.autoDenyMinutes !== DEFAULT_UNIFIED_SETTINGS.autoDenyMinutes ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset Auto-deny after to default`}
+                onClick={() =>
+                  updateSettings({ autoDenyMinutes: DEFAULT_UNIFIED_SETTINGS.autoDenyMinutes })
+                }
+              />
+            ) : null
+          }
+          control={
+            <SettingNumberField
+              value={settings.autoDenyMinutes}
+              min={1}
+              max={240}
+              aria-label={gt`Minutes before auto-deny`}
+              onCommit={(autoDenyMinutes) => updateSettings({ autoDenyMinutes })}
             />
           }
         />

@@ -183,6 +183,8 @@ import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as ItemService from "./items/ItemService.ts";
 import * as PresenceService from "./presence/PresenceService.ts";
 import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
+import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
+import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -1683,6 +1685,8 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ItemService.ItemService)({}),
   Layer.mock(PresenceService.PresenceService)({}),
   Layer.mock(ItemTaskLauncher.ItemTaskLauncher)({}),
+  Layer.mock(PermissionPolicy.PermissionPolicy)({}),
+  Layer.mock(PermissionReview.PermissionReview)({}),
   Workflows.layerDisabled,
   Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
   Layer.mock(SecretRequests.SecretRequests)({}),
