@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import * as LibraryService from "../../../library/LibraryService.ts";
+import * as ReferenceService from "../../../library/ReferenceService.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { unavailable } from "../../threadAccess.ts";
 import { LibraryToolkit } from "./tools.ts";
@@ -11,6 +12,16 @@ const storageUnavailable = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 export const layer = McpToolAccess.toLayer(LibraryToolkit, {
   library_search: McpToolAccess.reads((input) =>
     Effect.flatMap(LibraryService.LibraryService, (library) => library.search(input)).pipe(
+      storageUnavailable,
+    ),
+  ),
+  reference_add: McpToolAccess.writesWithCapability((input) =>
+    Effect.flatMap(ReferenceService.ReferenceService, (references) => references.add(input)).pipe(
+      storageUnavailable,
+    ),
+  ),
+  reference_read: McpToolAccess.reads(({ id }) =>
+    Effect.flatMap(ReferenceService.ReferenceService, (references) => references.read(id)).pipe(
       storageUnavailable,
     ),
   ),

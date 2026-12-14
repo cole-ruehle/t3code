@@ -26,6 +26,11 @@ import {
 } from "./prompts/triage.ts";
 import { stubDraft, stubTriage } from "./stubDrafter.ts";
 
+type Generate = (
+  tier: "cheap" | "better",
+  prompt: string,
+) => Effect.Effect<{ readonly model: string; readonly reply: string }, ItemThreadError>;
+
 /** A step's result, and what the model was asked and answered, for the Item's timeline. */
 export interface IntakeStep<A> {
   readonly result: A;
@@ -44,6 +49,8 @@ export interface DraftInput {
   readonly need: string | null;
   readonly previous: string | null;
   readonly instruction: string | null;
+  /** Memories and reference cards from my library, one line each. */
+  readonly notes: ReadonlyArray<string>;
   readonly sample: boolean;
 }
 
@@ -52,17 +59,14 @@ export class IntakeAgents extends Context.Service<
   IntakeAgents,
   {
     readonly projects: Effect.Effect<ReadonlyArray<TriageProject>>;
+    /** One prompt in, one text reply out, no tools: on the cheapest model or a better one. */
+    readonly generate: Generate;
     readonly triage: (
       input: TriageInput,
     ) => Effect.Effect<IntakeStep<TriageResult>, ItemThreadError>;
     readonly draft: (input: DraftInput) => Effect.Effect<IntakeStep<string>, ItemThreadError>;
   }
 >()("t3/comms/IntakeAgents") {}
-
-type Generate = (
-  step: "triage" | "draft",
-  prompt: string,
-) => Effect.Effect<{ readonly model: string; readonly reply: string }, ItemThreadError>;
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const TRANSCRIPT_LIMIT = 20_000;
@@ -99,7 +103,7 @@ const makeSteps = Effect.fn("IntakeAgents.makeSteps")(function* (generate: Gener
       const reply = `decision: ${result.decision}\nneed: ${result.need ?? "-"}\nreason: ${result.reason}`;
       return { result, transcript: transcriptOf(SAMPLE_MODEL, prompt, reply) };
     }
-    const { model, reply } = yield* generate("triage", prompt);
+    const { model, reply } = yield* generate("cheap", prompt);
     const result = parseTriageReply(reply);
     if (result === null) {
       return yield* new ItemThreadError({
@@ -115,7 +119,7 @@ const makeSteps = Effect.fn("IntakeAgents.makeSteps")(function* (generate: Gener
       const result = stubDraft(input.conversation, input.instruction);
       return { result, transcript: transcriptOf(SAMPLE_MODEL, prompt, result) };
     }
-    const { model, reply } = yield* generate("draft", prompt);
+    const { model, reply } = yield* generate("better", prompt);
     const result = parseDraftReply(reply);
     if (result === null) {
       return yield* new ItemThreadError({ detail: "The draft came back empty." });
@@ -141,20 +145,20 @@ const make = Effect.gen(function* () {
     );
     if (claude === undefined) {
       return {
-        triage: settings.textGenerationModelSelection,
-        draft: settings.textGenerationModelSelection,
+        cheap: settings.textGenerationModelSelection,
+        better: settings.textGenerationModelSelection,
       };
     }
     const slugs = claude.models.map((model) => model.slug);
     const cheapest = DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[CLAUDE] ?? "";
     const at = (model: string): ModelSelection => ({ instanceId: claude.instanceId, model });
     return {
-      triage: at(
+      cheap: at(
         slugs.includes(cheapest)
           ? cheapest
           : (slugs.find((slug) => slug.includes("haiku")) ?? cheapest),
       ),
-      draft: at(
+      better: at(
         slugs.find((slug) => slug.includes("sonnet")) ??
           DEFAULT_MODEL_BY_PROVIDER[CLAUDE] ??
           cheapest,
@@ -163,8 +167,8 @@ const make = Effect.gen(function* () {
   }).pipe(Effect.mapError(failed("Could not read the model settings")));
 
   const generate: Generate = Effect.fn("IntakeAgents.generate")(
-    function* (step, prompt) {
-      const modelSelection = (yield* models)[step];
+    function* (tier, prompt) {
+      const modelSelection = (yield* models)[tier];
       // Providers run in a working directory; this must not read a checkout.
       const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-item-intake-" });
       // The one prompt-in, text-out operation every text generation provider implements.
@@ -181,6 +185,7 @@ const make = Effect.gen(function* () {
 
   return IntakeAgents.of({
     ...(yield* makeSteps(generate)),
+    generate,
     projects: projects.snapshot.pipe(
       Effect.map((snapshot) =>
         snapshot.projects
@@ -200,6 +205,7 @@ export const layerSample = Layer.effect(
   Effect.gen(function* () {
     return IntakeAgents.of({
       ...(yield* makeSteps(noModel)),
+      generate: noModel,
       projects: Effect.succeed([]),
     });
   }),

@@ -21,7 +21,15 @@ import * as Path from "effect/Path";
 import * as ServerConfig from "../config.ts";
 import * as Embedder from "./Embedder.ts";
 
-export type MemoryVector = { readonly memory: LibraryMemory; readonly vector: Float32Array };
+/**
+ * A memory, or one line of a reference: its gist, a decision, a key point, an answer or a raw
+ * chunk. Reference lines carry the reference's id as `source` and its title as `subject`.
+ */
+export type LibraryEntry = Omit<LibraryMemory, "kind"> & {
+  readonly kind: LibraryMemoryKind | "reference";
+};
+
+export type MemoryVector = { readonly memory: LibraryEntry; readonly vector: Float32Array };
 
 export type LibraryCounts = {
   readonly memories: number;
@@ -34,14 +42,18 @@ export type LibraryCounts = {
 export class LibraryStore extends Context.Service<
   LibraryStore,
   {
-    /** Inserts or replaces a memory; it waits for a vector until `setVectors`. */
-    readonly upsert: (memory: LibraryMemory) => Effect.Effect<void, LibraryStorageError>;
+    /** Inserts or replaces entries; each waits for a vector until `setVectors`. */
+    readonly upsert: (
+      entries: ReadonlyArray<LibraryEntry>,
+    ) => Effect.Effect<void, LibraryStorageError>;
     readonly remove: (id: LibraryMemoryId) => Effect.Effect<boolean, LibraryStorageError>;
+    /** Drops every line of a reference. */
+    readonly removeReference: (referenceId: string) => Effect.Effect<void, LibraryStorageError>;
     /** Memories without a vector from `model`. */
     readonly pending: (
       model: string,
       limit: number,
-    ) => Effect.Effect<ReadonlyArray<LibraryMemory>, LibraryStorageError>;
+    ) => Effect.Effect<ReadonlyArray<LibraryEntry>, LibraryStorageError>;
     /** Skips memories forgotten or rewritten since they were read. */
     readonly setVectors: (
       model: string,
@@ -52,12 +64,12 @@ export class LibraryStore extends Context.Service<
       model: string,
       filters: LibrarySearchFilters,
       k: number,
-    ) => Effect.Effect<ReadonlyArray<LibraryMemory>, LibraryStorageError>;
+    ) => Effect.Effect<ReadonlyArray<LibraryEntry>, LibraryStorageError>;
     readonly keyword: (
       query: string,
       filters: LibrarySearchFilters,
       k: number,
-    ) => Effect.Effect<ReadonlyArray<LibraryMemory>, LibraryStorageError>;
+    ) => Effect.Effect<ReadonlyArray<LibraryEntry>, LibraryStorageError>;
     readonly counts: (model: string) => Effect.Effect<LibraryCounts, LibraryStorageError>;
     /** Merges small write fragments and drops old versions. */
     readonly compact: Effect.Effect<void, LibraryStorageError>;
@@ -94,7 +106,7 @@ const tagName = (name: string) =>
 const tag = (type: "person" | "project", name: string) => `|${type}:${tagName(name)}|`;
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
-const toRow = (memory: LibraryMemory, model: string, vector: ArrayLike<number>): Row => {
+const toRow = (memory: LibraryEntry, model: string, vector: ArrayLike<number>): Row => {
   const people = memory.kind === "person" ? [memory.subject, ...memory.people] : memory.people;
   const projects =
     memory.kind === "project" ? [memory.subject, ...memory.projects] : memory.projects;
@@ -119,9 +131,9 @@ const toRow = (memory: LibraryMemory, model: string, vector: ArrayLike<number>):
   };
 };
 
-const fromRow = (row: Row): LibraryMemory => ({
+const fromRow = (row: Row): LibraryEntry => ({
   id: LibraryMemoryId.make(row.id),
-  kind: row.kind as LibraryMemoryKind,
+  kind: row.kind as LibraryEntry["kind"],
   subject: row.subject,
   text: row.text,
   source: row.source,
@@ -201,14 +213,21 @@ const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimens
 
   const zero = new Float32Array(dimensions);
 
-  const upsert: LibraryStore["Service"]["upsert"] = (memory) =>
-    use("write to", (t) =>
-      t
-        .mergeInsert("id")
-        .whenMatchedUpdateAll()
-        .whenNotMatchedInsertAll()
-        .execute([toRow(memory, "", zero)]),
-    ).pipe(Effect.asVoid, Effect.withSpan("LibraryStore.upsert"));
+  const upsert: LibraryStore["Service"]["upsert"] = (entries) =>
+    entries.length === 0
+      ? Effect.void
+      : use("write to", (t) =>
+          t
+            .mergeInsert("id")
+            .whenMatchedUpdateAll()
+            .whenNotMatchedInsertAll()
+            .execute(entries.map((entry) => toRow(entry, "", zero))),
+        ).pipe(Effect.asVoid, Effect.withSpan("LibraryStore.upsert"));
+
+  const removeReference: LibraryStore["Service"]["removeReference"] = (referenceId) =>
+    use("delete from", (t) =>
+      t.delete(`kind = 'reference' AND source = ${quote(referenceId)}`),
+    ).pipe(Effect.asVoid, Effect.withSpan("LibraryStore.removeReference"));
 
   const remove: LibraryStore["Service"]["remove"] = (id) =>
     use("delete from", async (t) => {
@@ -280,7 +299,7 @@ const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimens
           ),
         ) as Record<LibraryMemoryKind, number>;
         return {
-          memories: await t.countRows(),
+          memories: await t.countRows("kind != 'reference'"),
           byKind,
           pending: await t.countRows(`model != ${quote(model)}`),
         };
@@ -302,6 +321,7 @@ const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimens
   return LibraryStore.of({
     upsert,
     remove,
+    removeReference,
     pending,
     setVectors,
     nearest,

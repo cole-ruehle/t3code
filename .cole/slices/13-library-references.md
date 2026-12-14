@@ -1,7 +1,7 @@
 # 13 · library-references
 
 Created: 2026-12-13
-Modified: 2026-12-13
+Modified: 2026-12-14
 
 Docs, Slack threads and email threads go in as **references**: copied in, with their meaning encoded and embedded at several levels. Drafts and unattended runs are grounded in them, and each draft shows "Used" chips.
 
@@ -34,15 +34,15 @@ See [memory.md](../memory.md#taking-in-references-encoding-meaning).
 
 ## Files
 
-| Change | Path                                                                                                                                  |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| add    | `apps/server/src/library/{ReferenceService.ts,distill.ts,capture/{file.ts,url.ts,slack.ts,email.ts},chunk.ts,EditLearner.ts}` + tests |
-| add    | `apps/server/src/handled/migrations/007_Library.ts` (collections, references index)                                                   |
-| modify | `apps/server/src/library/LibraryService.ts` (reference cards in search)                                                               |
-| modify | `apps/server/src/comms/ItemIntake.ts` (grounding + provenance), `apps/server/src/items/ItemService.ts` (send → `EditLearner`)         |
-| modify | `apps/server/src/mcp/toolkits/library/*`, `packages/contracts/src/{library.ts,items.ts}`                                              |
-| add    | `apps/web/src/components/item/ProvenanceChips.tsx`; modify `ItemActions.tsx` (Save to library)                                        |
-| add    | `evals/` distill case                                                                                                                 |
+| Change | Path                                                                                                                                                  |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| add    | `apps/server/src/library/{ReferenceService.ts,ReferenceIndex.ts,distill.ts,capture/{source,file,url,slack,email}.ts,chunk.ts,EditLearner.ts}` + tests |
+| add    | `apps/server/src/handled/migrations/009_Library.ts` (`collections`, `library_references`)                                                             |
+| modify | `apps/server/src/library/LibraryService.ts` (reference cards in search)                                                                               |
+| modify | `apps/server/src/comms/ItemIntake.ts` (grounding + provenance), `apps/server/src/items/ItemService.ts` (send → `EditLearner`)                         |
+| modify | `apps/server/src/mcp/toolkits/library/*`, `packages/contracts/src/{library.ts,items.ts}`                                                              |
+| add    | `apps/web/src/components/item/ProvenanceChips.tsx`; modify `ItemActions.tsx` (Save to library)                                                        |
+| add    | `evals/reference-distill/` (decisions, answers, open questions, injection)                                                                            |
 
 ```mermaid
 flowchart LR
@@ -56,6 +56,15 @@ flowchart LR
   ID --> PV[draft.provenance → chips]
   SEND[Send with edits] --> EL[EditLearner → memories]
 ```
+
+## Notes from the build
+
+- PDFs are skipped: the repo has no text extractor. Files take `.md`, `.markdown` and `.txt`.
+- Captured text is redacted (`redactSecrets`), not refused, since a whole doc or thread is saved.
+- Distill and edit learning use `IntakeAgents.generate("cheap", …)`. The sample workspace and inbox use the fixture distiller; a failed model call falls back to it too, recorded in `distilledBy`.
+- Reference lines live in LanceDB's `memories` table with `kind = "reference"` and the reference id as `source`; search collapses them to one card per reference.
+- A saved Slack thread refreshes when SlackIntake signals a message in it (accepted or my reply); unwatched channels refresh through `reference_add` again.
+- Provenance carries `detail` and `link` so chips open their card without a lookup.
 
 ## Acceptance criteria
 

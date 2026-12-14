@@ -38,3 +38,23 @@ export function findSecret(text: string): string | undefined {
     if (looksRandom(token)) return "random-looking token";
   return undefined;
 }
+
+const REDACTED = "[redacted]";
+const PRIVATE_KEY_BLOCK =
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
+
+/** The text with every credential-shaped value replaced, for sources saved whole. */
+export function redactSecrets(text: string): string {
+  let redacted = text.replace(PRIVATE_KEY_BLOCK, REDACTED);
+  for (const [, pattern] of PATTERNS) {
+    redacted = redacted.replace(new RegExp(pattern.source, "g"), REDACTED);
+  }
+  return redacted
+    .split(/(\bhttps?:\/\/\S+)/)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(TOKEN, (token) => (looksRandom(token) ? REDACTED : token)),
+    )
+    .join("");
+}

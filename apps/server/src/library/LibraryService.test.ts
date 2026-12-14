@@ -1,53 +1,12 @@
-// oxlint-disable effecttsgo/node-builtin-import -- makes a temp library dir synchronously
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-
-import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { LibrarySearchHit } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
-import * as Embedder from "./Embedder.ts";
+import { fakeEmbedder, layerAt, tempLibrary } from "./Library.testkit.ts";
 import * as LibraryService from "./LibraryService.ts";
-import * as LibraryStore from "./LibraryStore.ts";
 
-// Bag of five-letter word roots: texts sharing roots point the same way.
-const fakeEmbedder = (id: string, dimensions: number, available = () => true) =>
-  Embedder.Embedder.of({
-    model: { id, dimensions },
-    state: Effect.sync(() => (available() ? "ready" : "installing")),
-    embed: (texts) =>
-      available()
-        ? Effect.succeed(
-            texts.map((text) => {
-              const vector = new Float32Array(dimensions);
-              for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
-                let hash = 0;
-                for (const char of word.slice(0, 5)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-                vector[hash % dimensions]! += 1;
-              }
-              const norm = Math.hypot(...vector) || 1;
-              return vector.map((value) => value / norm);
-            }),
-          )
-        : Effect.fail(new Embedder.EmbedderUnavailableError({ state: "installing" })),
-  });
-
-const layerAt = (directory: string, embedder: Embedder.Embedder["Service"]) =>
-  LibraryService.layer.pipe(
-    Layer.provideMerge(LibraryStore.layerAt(directory)),
-    Layer.provide(
-      Layer.mergeAll(
-        Layer.succeed(Embedder.Embedder, embedder),
-        SecureRandom.layerWebCrypto,
-        NodeServices.layer,
-      ),
-    ),
-  );
-
-const tempLibrary = () => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-library-"));
+const memoryOf = (hit: LibrarySearchHit | undefined) =>
+  hit?.type === "memory" ? hit.memory : undefined;
 
 const memories = [
   { kind: "person", subject: "Priya", text: "Priya owns the DB migration", people: ["Priya"] },
@@ -65,15 +24,15 @@ it.effect("finds a memory by meaning, filters by person, and forgets it", () =>
 
     const result = yield* library.search({ query: "who handles migrations?" });
     expect(result.semantic).toBe(true);
-    expect(result.hits[0]?.memory.text).toBe("Priya owns the DB migration");
+    expect(memoryOf(result.hits[0])?.text).toBe("Priya owns the DB migration");
     expect(result.hits[0]?.matchedBy).not.toBe("keyword");
 
     const byPerson = yield* library.search({ query: "backoff", filters: { person: "priya" } });
-    expect(byPerson.hits.map((hit) => hit.memory.subject)).toEqual(["Priya"]);
+    expect(byPerson.hits.map((hit) => memoryOf(hit)?.subject)).toEqual(["Priya"]);
 
     yield* library.forget(written[0]!.id);
     const after = yield* library.search({ query: "who handles migrations?" });
-    expect(after.hits.map((hit) => hit.memory.subject)).not.toContain("Priya");
+    expect(after.hits.map((hit) => memoryOf(hit)?.subject)).not.toContain("Priya");
     const again = yield* library.forget(written[0]!.id).pipe(Effect.flip);
     expect(again._tag).toBe("LibraryMemoryNotFoundError");
   }).pipe(Effect.provide(layerAt(tempLibrary(), fakeEmbedder("fake-a", 64)))),
@@ -115,7 +74,7 @@ it.effect("re-embeds every memory after the model changes", () => {
       expect(waiting.model).toEqual({ id: "fake-b", dimensions: 32, state: "installing" });
       const keywordOnly = yield* library.search({ query: "migration" });
       expect(keywordOnly.semantic).toBe(false);
-      expect(keywordOnly.hits[0]?.memory.subject).toBe("Priya");
+      expect(memoryOf(keywordOnly.hits[0])?.subject).toBe("Priya");
 
       available = true;
       yield* library.drain;

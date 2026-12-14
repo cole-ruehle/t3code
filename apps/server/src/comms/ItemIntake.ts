@@ -4,7 +4,9 @@ import {
   type ItemError,
   type ItemExternalRef,
   type ItemId,
+  type ItemProvenance,
   type ItemSource,
+  type LibrarySearchHit,
   ItemThreadError,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -12,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ItemService from "../items/ItemService.ts";
+import * as LibraryService from "../library/LibraryService.ts";
 import * as IntakeAgents from "./IntakeAgents.ts";
 import type { IntakeConversation } from "./prompts/conversation.ts";
 import * as SourceEventLog from "./SourceEventLog.ts";
@@ -51,24 +54,67 @@ export class ItemIntake extends Context.Service<
       id: ItemId,
       text: string,
       actor: ItemActor,
+      provenance?: ReadonlyArray<ItemProvenance>,
     ) => Effect.Effect<Item, ItemError>;
   }
 >()("t3/comms/ItemIntake") {}
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
+const GROUNDING_K = 4;
+const QUERY_LIMIT = 1000;
+
+const provenanceOf = (hit: LibrarySearchHit): ItemProvenance =>
+  hit.type === "memory"
+    ? {
+        kind: "memory",
+        id: hit.memory.id,
+        title: hit.memory.subject,
+        detail: hit.memory.text,
+        link: null,
+      }
+    : {
+        kind: "reference",
+        id: hit.reference.id,
+        title: hit.reference.title,
+        detail:
+          hit.reference.field === "gist"
+            ? hit.reference.gist
+            : `${hit.reference.gist}\n\n${hit.reference.line}`,
+        link: hit.reference.sourceUri,
+      };
+
+const noteOf = (used: ItemProvenance) =>
+  flat(used.kind === "memory" ? `${used.title}: ${used.detail}` : `${used.title}. ${used.detail}`);
+
 const make = Effect.gen(function* () {
   const items = yield* ItemService.ItemService;
   const sourceLog = yield* SourceEventLog.SourceEventLog;
   const drafter = yield* IntakeAgents.IntakeAgents;
+  const library = yield* LibraryService.LibraryService;
+
+  // What my library knows about the newest message and its sender; a library that can't answer
+  // leaves the draft ungrounded rather than failing it.
+  const ground = (context: IntakeContext) => {
+    const latest = context.conversation.messages.at(-1);
+    const query = flat(`${latest?.author ?? ""} ${latest?.text ?? ""}`).slice(0, QUERY_LIMIT);
+    return query === ""
+      ? Effect.succeed([])
+      : library.search({ query, k: GROUNDING_K }).pipe(
+          Effect.map((result) => result.hits.map(provenanceOf)),
+          Effect.catch((error) =>
+            Effect.logWarning("draft not grounded", error).pipe(Effect.as([])),
+          ),
+        );
+  };
 
   const proposeDraft: ItemIntake["Service"]["proposeDraft"] = Effect.fn("ItemIntake.proposeDraft")(
-    function* (id, text, actor) {
+    function* (id, text, actor, provenance) {
       const { item } = yield* items.get(id);
       if (item.kind !== "reply" && item.kind !== "invite") {
         return yield* new ItemThreadError({ detail: "Only reply and invite Items take a draft." });
       }
-      const drafted = yield* items.editDraft(id, text, actor);
+      const drafted = yield* items.editDraft(id, text, actor, provenance);
       return drafted.status === "working"
         ? yield* items.transition(id, { type: "needs_you" }, actor)
         : drafted;
@@ -80,16 +126,18 @@ const make = Effect.gen(function* () {
     context: IntakeContext,
     instruction: string | null,
   ) {
+    const used = yield* ground(context);
     const step = yield* drafter
       .draft({
         ...context,
         need: item.need,
         previous: item.draft?.text ?? null,
         instruction,
+        notes: used.map(noteOf),
       })
       .pipe(Effect.tapError((error) => items.note(item.id, "draft", error.detail, "agent")));
     yield* items.note(item.id, "draft", step.transcript, "agent");
-    return yield* proposeDraft(item.id, step.result, "agent");
+    return yield* proposeDraft(item.id, step.result, "agent", used);
   });
 
   const take: ItemIntake["Service"]["take"] = Effect.fn("ItemIntake.take")(

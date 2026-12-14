@@ -55,6 +55,9 @@ import * as InviteService from "./comms/email/InviteService.ts";
 import * as Embedder from "./library/Embedder.ts";
 import * as LibraryService from "./library/LibraryService.ts";
 import * as LibraryStore from "./library/LibraryStore.ts";
+import * as EditLearner from "./library/EditLearner.ts";
+import * as ReferenceIndex from "./library/ReferenceIndex.ts";
+import * as ReferenceService from "./library/ReferenceService.ts";
 import * as IntakeAgents from "./comms/IntakeAgents.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
@@ -819,6 +822,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.provide(ItemThreadReactor.layer),
     Layer.provideMerge(PermissionPolicy.layer.pipe(Layer.provide(Scheduler.layer))),
     Layer.provideMerge(PermissionReview.layer),
+    // References capture Slack and email threads; edits to drafts become memories.
+    Layer.provideMerge(
+      Layer.mergeAll(ReferenceService.layer, EditLearner.layer).pipe(
+        Layer.provide(Layer.merge(IntakeAgents.layer, ReferenceIndex.layer)),
+      ),
+    ),
     // Slack and email replies triage into Items and can start tasks through the launcher below.
     Layer.provideMerge(
       SlackReplies.layer.pipe(
@@ -946,7 +955,11 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
 const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
   Layer.provideMerge(layerPtyAdapter),
   Layer.provideMerge(
-    LibraryService.layer.pipe(Layer.provide(LibraryStore.layer), Layer.provide(Embedder.layer)),
+    LibraryService.layer.pipe(
+      Layer.provide(LibraryStore.layer),
+      Layer.provide(Embedder.layer),
+      Layer.provide(ReferenceIndex.layer.pipe(Layer.provide(HandledDatabase.layer))),
+    ),
   ),
   Layer.provideMerge(AcpRegistrySupport.layerFromHost.pipe(Layer.provide(ProviderHostLive.layer))),
   Layer.provideMerge(

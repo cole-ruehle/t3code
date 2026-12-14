@@ -22,9 +22,9 @@ const ENTITIES: Record<string, string> = {
   nbsp: " ",
 };
 
-const htmlToText = (html: string) =>
+export const htmlToText = (html: string) =>
   html
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(head|style|script|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|li|tr|h\d)>/gi, "\n")
     .replace(/<[^>]+>/g, "")

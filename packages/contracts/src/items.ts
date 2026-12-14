@@ -106,10 +106,23 @@ export const ItemExternalRef = Schema.Union([
 ]);
 export type ItemExternalRef = typeof ItemExternalRef.Type;
 
+/** A memory or reference the drafter was given, with enough to show it without a lookup. */
+export const ItemProvenance = Schema.Struct({
+  kind: Schema.Literals(["memory", "reference"]),
+  id: Schema.String,
+  title: Schema.String,
+  /** The memory's text, or the reference's gist and matching line. */
+  detail: Schema.String,
+  link: Schema.NullOr(Schema.String),
+});
+export type ItemProvenance = typeof ItemProvenance.Type;
+
 export const ItemDraft = Schema.Struct({
   text: Schema.String,
   attachments: Schema.Array(Schema.String),
-  provenance: Schema.Array(Schema.String),
+  provenance: Schema.Array(ItemProvenance),
+  /** The agent's last proposal, which sending compares with what I actually send. */
+  proposed: Schema.optional(Schema.String),
   revision: Schema.Int,
 });
 export type ItemDraft = typeof ItemDraft.Type;
@@ -243,6 +256,8 @@ export const ItemAction = Schema.Union([
   }),
   /** Files a task Item for prep notes on the meeting; it waits for me to start it. */
   Schema.Struct({ type: Schema.Literal("draftPrepNotes") }),
+  /** Saves the Item's Slack or email thread to the library as a reference. */
+  Schema.Struct({ type: Schema.Literal("saveToLibrary") }),
 ]);
 export type ItemAction = typeof ItemAction.Type;
 
@@ -278,6 +293,7 @@ export type ItemTransition =
       ItemAction["type"],
       | "editDraft"
       | "redraft"
+      | "saveToLibrary"
       | ItemThreadAction["type"]
       | ItemPermissionAction["type"]
       | ItemInviteAction["type"]

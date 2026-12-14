@@ -26,6 +26,12 @@ const EVENT_LABELS: Record<string, string | Msg> = {
   draft: msg({ context: "item timeline, a model wrote the draft" })`Drafted`,
   send: msg({ context: "item timeline" })`Sent`,
   undoSend: msg({ context: "item timeline" })`Send undone`,
+  saveToLibrary: msg({
+    context: "item timeline, the conversation became a library reference",
+  })`Saved to library`,
+  learnEdits: msg({
+    context: "item timeline, my edits to the draft became memories",
+  })`Learned from edits`,
 };
 
 // Each debounced save is an event; a run of them reads as one edit.

@@ -41,6 +41,13 @@ export class EmailReplies extends Context.Service<
     readonly threadContext: (
       id: ItemId,
     ) => Effect.Effect<EmailThreadContext, ItemError | EmailError>;
+    /** Any thread in the connected mailbox, and whether it is the sample inbox. */
+    readonly threadAt: (
+      threadId: string,
+    ) => Effect.Effect<
+      EmailThreadContext & { readonly sample: boolean },
+      ItemThreadError | EmailError
+    >;
     readonly act: (id: ItemId, action: ItemReplyAction) => Effect.Effect<Item, ItemError>;
     /** Writes the Item's draft to its mailbox draft now; returns that draft's id. */
     readonly syncDraft: (id: ItemId) => Effect.Effect<string, ItemError>;
@@ -116,36 +123,43 @@ const make = Effect.gen(function* () {
     } satisfies IntakeConversation;
   });
 
+  const threadAt: EmailReplies["Service"]["threadAt"] = Effect.fn("EmailReplies.threadAt")(
+    function* (threadId) {
+      const session = yield* requireSession;
+      const messages = yield* readThread(session, threadId).pipe(
+        Effect.mapError(EmailIntake.emailError),
+      );
+      return {
+        sample: session.provider.mode === "stub",
+        subject: messages.at(-1)?.subject ?? "",
+        permalink:
+          session.provider.mode === "gmail"
+            ? `https://mail.google.com/mail/u/${encodeURIComponent(session.address)}/#all/${threadId}`
+            : null,
+        messages: messages.map((message) => {
+          const { body, quoted } = splitQuoted(message.text);
+          return {
+            id: message.id,
+            from: message.from,
+            to: message.to,
+            cc: message.cc,
+            at: message.at,
+            text: body,
+            quoted,
+            attachments: message.attachments,
+            mine: isMine(session, message),
+          };
+        }),
+      };
+    },
+  );
+
   const threadContext: EmailReplies["Service"]["threadContext"] = Effect.fn(
     "EmailReplies.threadContext",
   )(function* (id) {
     const { item } = yield* items.get(id);
-    const ref = yield* emailRefOf(item);
-    const session = yield* requireSession;
-    const messages = yield* readThread(session, ref.threadId).pipe(
-      Effect.mapError(EmailIntake.emailError),
-    );
-    return {
-      subject: messages.at(-1)?.subject ?? "",
-      permalink:
-        session.provider.mode === "gmail"
-          ? `https://mail.google.com/mail/u/${encodeURIComponent(session.address)}/#all/${ref.threadId}`
-          : null,
-      messages: messages.map((message) => {
-        const { body, quoted } = splitQuoted(message.text);
-        return {
-          id: message.id,
-          from: message.from,
-          to: message.to,
-          cc: message.cc,
-          at: message.at,
-          text: body,
-          quoted,
-          attachments: message.attachments,
-          mine: isMine(session, message),
-        };
-      }),
-    };
+    const { subject, permalink, messages } = yield* threadAt((yield* emailRefOf(item)).threadId);
+    return { subject, permalink, messages };
   });
 
   const openRepliesIn = (threadId: string) =>
@@ -356,7 +370,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return EmailReplies.of({ threadContext, act, syncDraft });
+  return EmailReplies.of({ threadContext, threadAt, act, syncDraft });
 });
 
 export const layer = Layer.effect(EmailReplies, make).pipe(Layer.provideMerge(ItemIntake.layer));

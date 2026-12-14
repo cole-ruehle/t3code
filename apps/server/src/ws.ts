@@ -174,6 +174,7 @@ import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
 import * as LibraryService from "./library/LibraryService.ts";
+import * as ReferenceService from "./library/ReferenceService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2138,6 +2139,7 @@ export const layerWsRpc = (
       const emailReplies = yield* EmailReplies.EmailReplies;
       const invites = yield* InviteService.InviteService;
       const library = yield* LibraryService.LibraryService;
+      const references = yield* ReferenceService.ReferenceService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3309,6 +3311,8 @@ export const layerWsRpc = (
             case "proposeTime":
             case "draftPrepNotes":
               return invites.act(id, action);
+            case "saveToLibrary":
+              return references.saveItem(id);
             case "send":
             case "undoSend":
             case "redraft":

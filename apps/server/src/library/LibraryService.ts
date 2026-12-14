@@ -2,6 +2,9 @@ import {
   type LibraryMemory,
   LibraryMemoryId,
   LibraryMemoryNotFoundError,
+  type LibraryReference,
+  type LibraryReferenceField,
+  type LibraryReferenceId,
   type LibrarySearchHit,
   type LibrarySearchInput,
   type LibrarySearchResult,
@@ -20,6 +23,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as Embedder from "./Embedder.ts";
 import * as LibraryStore from "./LibraryStore.ts";
+import * as ReferenceIndex from "./ReferenceIndex.ts";
 import { findSecret } from "./secretGuard.ts";
 
 export class LibraryService extends Context.Service<
@@ -32,7 +36,19 @@ export class LibraryService extends Context.Service<
     readonly forget: (
       id: LibraryMemoryId,
     ) => Effect.Effect<void, LibraryMemoryNotFoundError | LibraryStorageError>;
-    /** Meaning and keyword matches fused by rank; keywords alone while the model is missing. */
+    /**
+     * Replaces a reference's lines: its gist, each decision, key point and answer, and the raw
+     * chunks, all pointing back to it. Vectors follow from the background embedder.
+     */
+    readonly indexReference: (
+      reference: LibraryReference,
+      chunks: ReadonlyArray<string>,
+    ) => Effect.Effect<void, LibraryStorageError>;
+    readonly dropReference: (id: LibraryReferenceId) => Effect.Effect<void, LibraryStorageError>;
+    /**
+     * Meaning and keyword matches fused by rank; keywords alone while the model is missing. A
+     * reference's best-matching line comes back as its card.
+     */
     readonly search: (
       input: LibrarySearchInput,
     ) => Effect.Effect<LibrarySearchResult, LibraryStorageError>;
@@ -48,20 +64,25 @@ const DEFAULT_CONFIDENCE = 0.8;
 const RRF_K = 60;
 const COMPACT_AFTER = 200;
 
-const embeddingText = (memory: LibraryMemory) => `${memory.subject}: ${memory.text}`;
+const embeddingText = (memory: LibraryStore.LibraryEntry) => `${memory.subject}: ${memory.text}`;
+
+type Fused = {
+  readonly entry: LibraryStore.LibraryEntry;
+  readonly score: number;
+  readonly matchedBy: LibrarySearchHit["matchedBy"];
+};
 
 // Reciprocal-rank fusion: each list adds 1/(60 + rank), so agreement beats one strong list.
 // Confidence scales the result, ranking doubtful memories last.
 const fuse = (
-  byMeaning: ReadonlyArray<LibraryMemory>,
-  byKeyword: ReadonlyArray<LibraryMemory>,
-  k: number,
-): LibrarySearchHit[] => {
+  byMeaning: ReadonlyArray<LibraryStore.LibraryEntry>,
+  byKeyword: ReadonlyArray<LibraryStore.LibraryEntry>,
+): Fused[] => {
   const hits = new Map<
     string,
-    { memory: LibraryMemory; rrf: number; meaning: boolean; keyword: boolean }
+    { memory: LibraryStore.LibraryEntry; rrf: number; meaning: boolean; keyword: boolean }
   >();
-  const add = (list: ReadonlyArray<LibraryMemory>, from: "meaning" | "keyword") =>
+  const add = (list: ReadonlyArray<LibraryStore.LibraryEntry>, from: "meaning" | "keyword") =>
     list.forEach((memory, rank) => {
       const hit = hits.get(memory.id) ?? { memory, rrf: 0, meaning: false, keyword: false };
       hit.rrf += 1 / (RRF_K + rank + 1);
@@ -72,7 +93,7 @@ const fuse = (
   add(byKeyword, "keyword");
   return [...hits.values()]
     .map(({ memory, rrf, meaning, keyword }) => ({
-      memory,
+      entry: memory,
       score: rrf * (0.5 + memory.confidence / 2),
       matchedBy:
         meaning && keyword
@@ -81,12 +102,18 @@ const fuse = (
             ? ("meaning" as const)
             : ("keyword" as const),
     }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, k);
+    .sort((a, b) => b.score - a.score);
 };
+
+/** Reference line ids read `<reference id>#<field>#<n>`. */
+const lineId = (referenceId: string, field: LibraryReferenceField, n: number) =>
+  LibraryMemoryId.make(`${referenceId}#${field}#${n}`);
+const fieldOf = (entry: LibraryStore.LibraryEntry) =>
+  entry.id.split("#")[1] as LibraryReferenceField;
 
 const make = Effect.gen(function* () {
   const store = yield* LibraryStore.LibraryStore;
+  const references = yield* ReferenceIndex.ReferenceIndex;
   const embedder = yield* Embedder.Embedder;
   const random = yield* SecureRandom.SecureRandom;
   const lock = yield* Semaphore.make(1);
@@ -167,10 +194,44 @@ const make = Effect.gen(function* () {
       projects: input.projects ?? [],
       createdAt: DateTime.formatIso(yield* DateTime.now),
     };
-    yield* store.upsert(memory);
+    yield* store.upsert([memory]);
     yield* Queue.offer(wake, undefined);
     return memory;
   });
+
+  const indexReference: LibraryService["Service"]["indexReference"] = Effect.fn(
+    "LibraryService.indexReference",
+  )(function* (reference, chunks) {
+    const { meaning } = reference;
+    const lines: ReadonlyArray<readonly [LibraryReferenceField, ReadonlyArray<string>]> = [
+      ["gist", [meaning.gist]],
+      ["decision", meaning.decisions],
+      ["keyPoint", meaning.keyPoints],
+      ["answer", meaning.answers],
+      ["chunk", chunks],
+    ];
+    yield* store.removeReference(reference.id);
+    yield* store.upsert(
+      lines.flatMap(([field, texts]) =>
+        texts.map((text, n) => ({
+          id: lineId(reference.id, field, n),
+          kind: "reference" as const,
+          subject: reference.title,
+          text,
+          source: reference.id,
+          confidence: 1,
+          collection: reference.collection,
+          people: meaning.people,
+          projects: meaning.projects,
+          createdAt: reference.updatedAt,
+        })),
+      ),
+    );
+    yield* Queue.offer(wake, undefined);
+  });
+
+  const dropReference: LibraryService["Service"]["dropReference"] = (id) =>
+    store.removeReference(id).pipe(Effect.withSpan("LibraryService.dropReference"));
 
   const forget: LibraryService["Service"]["forget"] = Effect.fn("LibraryService.forget")(
     function* (id) {
@@ -181,7 +242,8 @@ const make = Effect.gen(function* () {
   const search: LibraryService["Service"]["search"] = Effect.fn("LibraryService.search")(
     function* (input) {
       const k = input.k ?? DEFAULT_K;
-      const depth = Math.min(k * 3, 100);
+      // A reference has many lines, so read deeper than k to still find k distinct hits.
+      const depth = Math.min(k * 6, 200);
       const filters = input.filters ?? {};
       const queryVector = yield* embedder.embed([input.query], "query").pipe(
         Effect.map((vectors) => vectors[0]),
@@ -196,7 +258,47 @@ const make = Effect.gen(function* () {
         ],
         { concurrency: 2 },
       );
-      return { hits: fuse(byMeaning, byKeyword, k), semantic: queryVector !== undefined };
+      const seen = new Set<string>();
+      const best = fuse(byMeaning, byKeyword)
+        .filter(({ entry }) => {
+          const key = entry.kind === "reference" ? entry.source : entry.id;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, k);
+      const cards = new Map(
+        (yield* references.getMany(
+          best.flatMap(({ entry }) => (entry.kind === "reference" ? [entry.source] : [])),
+        )).map((reference) => [reference.id as string, reference]),
+      );
+      const hits = best.flatMap(({ entry, score, matchedBy }): LibrarySearchHit[] => {
+        if (entry.kind !== "reference") {
+          return [{ type: "memory", memory: { ...entry, kind: entry.kind }, score, matchedBy }];
+        }
+        const reference = cards.get(entry.source);
+        if (reference === undefined) return [];
+        return [
+          {
+            type: "reference",
+            reference: {
+              id: reference.id,
+              title: reference.title,
+              collection: reference.collection,
+              sourceKind: reference.sourceKind,
+              sourceUri: reference.sourceUri,
+              path: reference.path,
+              gist: reference.meaning.gist,
+              field: fieldOf(entry),
+              line: entry.text,
+              updatedSinceSaved: reference.updatedSinceSaved,
+            },
+            score,
+            matchedBy,
+          },
+        ];
+      });
+      return { hits, semantic: queryVector !== undefined };
     },
   );
 
@@ -213,6 +315,8 @@ const make = Effect.gen(function* () {
 
   return LibraryService.of({
     writeMemory,
+    indexReference,
+    dropReference,
     forget,
     search,
     stats,

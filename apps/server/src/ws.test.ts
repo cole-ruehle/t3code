@@ -191,6 +191,7 @@ import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
 import * as LibraryService from "./library/LibraryService.ts";
+import * as ReferenceService from "./library/ReferenceService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -1699,6 +1700,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(EmailReplies.EmailReplies)({}),
   Layer.mock(InviteService.InviteService)({}),
   Layer.mock(LibraryService.LibraryService)({}),
+  Layer.mock(ReferenceService.ReferenceService)({}),
   Workflows.layerDisabled,
   Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
   Layer.mock(SecretRequests.SecretRequests)({}),

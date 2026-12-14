@@ -5,6 +5,7 @@ import {
   type ItemDetail,
   ItemDraft,
   ItemEvent,
+  type ItemProvenance,
   ItemExternalRef,
   ItemFlag,
   ItemId,
@@ -43,7 +44,7 @@ import { nextItemStatus } from "./itemLifecycle.ts";
 export type ItemTransitionInput =
   | Exclude<
       ItemAction,
-      | { readonly type: "editDraft" }
+      | { readonly type: "editDraft" | "saveToLibrary" }
       | ItemThreadAction
       | ItemPermissionAction
       | ItemReplyAction
@@ -102,11 +103,15 @@ export class ItemService extends Context.Service<
       detail: string,
       actor: ItemActor,
     ) => Effect.Effect<void, ItemError>;
-    /** Replaces the draft text without changing status; each save is a new revision. */
+    /**
+     * Replaces the draft text without changing status; each save is a new revision. An agent's
+     * draft is its proposal and replaces the provenance; my edits keep both.
+     */
     readonly editDraft: (
       id: ItemId,
       text: string,
       actor: ItemActor,
+      provenance?: ReadonlyArray<ItemProvenance>,
     ) => Effect.Effect<Item, ItemError>;
   }
 >()("t3/items/ItemService") {}
@@ -372,15 +377,17 @@ const make = Effect.gen(function* () {
   );
 
   const editDraft: ItemService["Service"]["editDraft"] = Effect.fn("ItemService.editDraft")(
-    function* (id, text, actor) {
+    function* (id, text, actor, provenance = []) {
       yield* Effect.annotateCurrentSpan({ "item.id": id });
       return yield* writer.withPermits(1)(
         Effect.gen(function* () {
           const current = yield* requireItem(id);
-          if (current.draft?.text === text) return current;
-          const draft: ItemDraft = current.draft
-            ? { ...current.draft, text, revision: current.draft.revision + 1 }
-            : { text, attachments: [], provenance: [], revision: 1 };
+          if (current.draft?.text === text && actor !== "agent") return current;
+          const base = current.draft ?? { attachments: [], provenance: [], revision: 0 };
+          const draft: ItemDraft =
+            actor === "agent"
+              ? { ...base, text, provenance, proposed: text, revision: base.revision + 1 }
+              : { ...base, text, revision: base.revision + 1 };
           const now = yield* nowIso;
           const draftJson = yield* encodeDraft(draft).pipe(Effect.mapError(storageError("update")));
           yield* Effect.all([

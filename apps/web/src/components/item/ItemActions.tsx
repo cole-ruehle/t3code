@@ -7,7 +7,7 @@ import {
   type ItemTransition,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { BookmarkPlusIcon, ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
 import { getClientSettings } from "~/hooks/useSettings";
@@ -81,6 +81,19 @@ export function ItemActions(props: {
           ))}
         </MenuPopup>
       </Menu>
+    ),
+    (props.item.externalRef?.type === "slack" || props.item.externalRef?.type === "email") && (
+      <Button
+        key="saveToLibrary"
+        size="sm"
+        variant="outline"
+        onClick={() => run({ type: "saveToLibrary" })}
+      >
+        <BookmarkPlusIcon aria-hidden />
+        <T context="verb, save the Item's conversation as a reference in the library">
+          Save to library
+        </T>
+      </Button>
     ),
     allowed("unsnooze") && (
       <Button key="unsnooze" size="sm" variant="outline" onClick={() => run({ type: "unsnooze" })}>

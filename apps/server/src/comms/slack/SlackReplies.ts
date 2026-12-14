@@ -35,6 +35,15 @@ export class SlackReplies extends Context.Service<
     readonly threadContext: (
       id: ItemId,
     ) => Effect.Effect<SlackThreadContext, ItemError | SlackError>;
+    /** The conversation around any message in the connected workspace. */
+    readonly threadAt: (ref: {
+      readonly channel: string;
+      readonly ts: string;
+      readonly threadTs?: string | undefined;
+    }) => Effect.Effect<
+      SlackThreadContext & { readonly sample: boolean },
+      ItemThreadError | SlackError
+    >;
     readonly act: (id: ItemId, action: ItemReplyAction) => Effect.Effect<Item, ItemError>;
   }
 >()("t3/comms/slack/SlackReplies") {}
@@ -157,19 +166,29 @@ const make = Effect.gen(function* () {
     } satisfies IntakeConversation;
   });
 
+  const threadAt: SlackReplies["Service"]["threadAt"] = Effect.fn("SlackReplies.threadAt")(
+    function* (ref) {
+      const session = yield* requireSession;
+      const messages = yield* readThread(session, ref.channel, rootOf(ref));
+      const permalink = yield* session.transport
+        .permalink(ref.channel, ref.ts)
+        .pipe(Effect.orElseSucceed(() => null));
+      return {
+        where: yield* whereOf(session, ref.channel),
+        permalink,
+        messages,
+        sample: session.transport.mode === "stub",
+      };
+    },
+  );
+
   const threadContext: SlackReplies["Service"]["threadContext"] = Effect.fn(
     "SlackReplies.threadContext",
   )(function* (id) {
     const { item } = yield* items.get(id);
     const ref = yield* slackRefOf(item);
-    const session = yield* requireSession;
-    const messages = yield* readThread(session, ref.channel, rootOf(ref));
-    const permalink =
-      ref.permalink ??
-      (yield* session.transport
-        .permalink(ref.channel, ref.ts)
-        .pipe(Effect.orElseSucceed(() => null)));
-    return { where: yield* whereOf(session, ref.channel), permalink, messages };
+    const { where, permalink, messages } = yield* threadAt(ref);
+    return { where, permalink: ref.permalink ?? permalink, messages };
   });
 
   const openRepliesIn = (channel: string, matches: (ref: SlackRef) => boolean) =>
@@ -350,7 +369,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return SlackReplies.of({ threadContext, act });
+  return SlackReplies.of({ threadContext, threadAt, act });
 });
 
 export const layer = Layer.effect(SlackReplies, make).pipe(Layer.provideMerge(ItemIntake.layer));

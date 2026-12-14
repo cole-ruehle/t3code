@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
 import { Textarea } from "../ui/textarea";
+import { ProvenanceChips } from "./ProvenanceChips";
 
 const SAVE_DELAY_MS = 600;
 const SEND_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl+↵";
@@ -135,6 +136,7 @@ export function ItemDraftEditor(props: {
         onBlur={() => void flush()}
       />
       {source === "slack" && MRKDWN.test(draft.text) ? <MrkdwnPreview text={draft.text} /> : null}
+      <ProvenanceChips used={props.item.draft?.provenance ?? []} />
       {sendable && !props.readOnly ? (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">

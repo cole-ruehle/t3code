@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 
 import * as HandledDatabase from "../../handled/HandledDatabase.ts";
 import * as ItemService from "../../items/ItemService.ts";
+import { fakeEmbedder, layerLibrary, tempLibrary } from "../../library/Library.testkit.ts";
 import * as Scheduler from "../../scheduling/Scheduler.ts";
 import * as IntakeAgents from "../IntakeAgents.ts";
 import * as ItemIntake from "../ItemIntake.ts";
@@ -37,6 +38,7 @@ const unused = () => Effect.die("not used by Slack replies");
 const layer = () =>
   SlackReplies.layer.pipe(
     Layer.provide(IntakeAgents.layerSample),
+    Layer.provide(layerLibrary(tempLibrary(), fakeEmbedder("fake", 16))),
     Layer.provideMerge(SlackIntake.layer),
     Layer.provideMerge(Layer.mergeAll(SourceEventLog.layer, ItemService.layer)),
     Layer.provideMerge(

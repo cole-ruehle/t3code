@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 
 import * as HandledDatabase from "../../handled/HandledDatabase.ts";
 import * as ItemService from "../../items/ItemService.ts";
+import { fakeEmbedder, layerLibrary, tempLibrary } from "../../library/Library.testkit.ts";
 import * as Scheduler from "../../scheduling/Scheduler.ts";
 import * as IntakeAgents from "../IntakeAgents.ts";
 import * as SourceEventLog from "../SourceEventLog.ts";
@@ -27,6 +28,7 @@ const unused = () => Effect.die("not used by email replies");
 const layer = () =>
   EmailReplies.layer.pipe(
     Layer.provide(IntakeAgents.layerSample),
+    Layer.provide(layerLibrary(tempLibrary(), fakeEmbedder("fake", 16))),
     Layer.provideMerge(EmailIntake.layer),
     Layer.provideMerge(Layer.mergeAll(SourceEventLog.layer, ItemService.layer)),
     Layer.provideMerge(

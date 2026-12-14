@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 
-import { findSecret } from "./secretGuard.ts";
+import { findSecret, redactSecrets } from "./secretGuard.ts";
 
 // Assembled at runtime so push protection doesn't flag the fixtures as real tokens.
 const SLACK = ["xoxb", "1234567890", "abcdefghijklmnop"].join("-");
@@ -22,4 +22,11 @@ it.each([
   ],
 ])("findSecret(%j) is %s", (text, expected) => {
   expect(findSecret(text)).toBe(expected);
+});
+
+it("redacts credentials but keeps links and prose", () => {
+  const link = "https://docs.google.com/document/d/1aBcD3fGhIjK4lMnOpQrStUvWxYz0123456789AbCd/edit";
+  expect(redactSecrets(`Use ${SLACK} for the bot, spec at ${link}`)).toBe(
+    `Use [redacted] for the bot, spec at ${link}`,
+  );
 });

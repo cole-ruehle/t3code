@@ -45,8 +45,76 @@ export const LibraryWriteMemoryInput = Schema.Struct({
 });
 export type LibraryWriteMemoryInput = typeof LibraryWriteMemoryInput.Type;
 
+export const LibraryReferenceId = TrimmedNonEmptyString.pipe(Schema.brand("LibraryReferenceId"));
+export type LibraryReferenceId = typeof LibraryReferenceId.Type;
+
+export const LibraryReferenceSourceKind = Schema.Literals(["file", "url", "slack", "email"]);
+export type LibraryReferenceSourceKind = typeof LibraryReferenceSourceKind.Type;
+
+/** What a reference means, written by one distill pass over its full copy. */
+export const LibraryMeaning = Schema.Struct({
+  gist: Schema.String,
+  keyPoints: Schema.Array(Schema.String),
+  /** What was decided, by whom, when. */
+  decisions: Schema.Array(Schema.String),
+  openQuestions: Schema.Array(Schema.String),
+  /** Questions this reference answers, phrased the way someone would ask them. */
+  answers: Schema.Array(Schema.String),
+  people: Schema.Array(Schema.String),
+  projects: Schema.Array(Schema.String),
+  timeSpan: Schema.NullOr(Schema.String),
+});
+export type LibraryMeaning = typeof LibraryMeaning.Type;
+
+export const LibraryReference = Schema.Struct({
+  id: LibraryReferenceId,
+  title: Schema.String,
+  collection: Schema.String,
+  sourceKind: LibraryReferenceSourceKind,
+  /** Open original: the Slack permalink, Gmail thread, URL or file. */
+  sourceUri: Schema.NullOr(Schema.String),
+  /** The full copy, as normalized text. */
+  path: Schema.String,
+  meaning: LibraryMeaning,
+  /** The model that wrote the meaning, or the fixture distiller. */
+  distilledBy: Schema.String,
+  /** The source changed after it was first saved. */
+  updatedSinceSaved: Schema.Boolean,
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type LibraryReference = typeof LibraryReference.Type;
+
+export const LibraryReferenceField = Schema.Literals([
+  "gist",
+  "keyPoint",
+  "decision",
+  "answer",
+  "chunk",
+]);
+export type LibraryReferenceField = typeof LibraryReferenceField.Type;
+
+/** A reference as search shows it: its gist and the line that matched. */
+export const LibraryReferenceCard = Schema.Struct({
+  id: LibraryReferenceId,
+  title: Schema.String,
+  collection: Schema.String,
+  sourceKind: LibraryReferenceSourceKind,
+  sourceUri: Schema.NullOr(Schema.String),
+  path: Schema.String,
+  gist: Schema.String,
+  field: LibraryReferenceField,
+  line: Schema.String,
+  updatedSinceSaved: Schema.Boolean,
+});
+export type LibraryReferenceCard = typeof LibraryReferenceCard.Type;
+
 export const LibrarySearchFilters = Schema.Struct({
-  kind: Schema.optional(LibraryMemoryKind),
+  kind: Schema.optional(
+    Schema.Literals([...LibraryMemoryKind.literals, "reference"]).annotate({
+      description: "`reference` returns only saved docs and threads.",
+    }),
+  ),
   collection: Schema.optional(TrimmedNonEmptyString),
   person: Schema.optional(TrimmedNonEmptyString),
   project: Schema.optional(TrimmedNonEmptyString),
@@ -65,11 +133,22 @@ export const LibrarySearchInput = Schema.Struct({
 });
 export type LibrarySearchInput = typeof LibrarySearchInput.Type;
 
-export const LibrarySearchHit = Schema.Struct({
-  memory: LibraryMemory,
-  score: Schema.Number,
-  matchedBy: Schema.Literals(["meaning", "keyword", "both"]),
-});
+const MatchedBy = Schema.Literals(["meaning", "keyword", "both"]);
+
+export const LibrarySearchHit = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("memory"),
+    memory: LibraryMemory,
+    score: Schema.Number,
+    matchedBy: MatchedBy,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("reference"),
+    reference: LibraryReferenceCard,
+    score: Schema.Number,
+    matchedBy: MatchedBy,
+  }),
+]);
 export type LibrarySearchHit = typeof LibrarySearchHit.Type;
 
 export const LibrarySearchResult = Schema.Struct({
@@ -107,6 +186,49 @@ export type LibraryStatsInput = typeof LibraryStatsInput.Type;
 export const LibraryForgetInput = Schema.Struct({ id: LibraryMemoryId });
 export type LibraryForgetInput = typeof LibraryForgetInput.Type;
 
+export const LibraryReferenceAddInput = Schema.Struct({
+  source: TrimmedNonEmptyString.check(Schema.isMaxLength(2000)).annotate({
+    description:
+      "An absolute path to a .md or .txt file, an http(s) URL, a Slack message permalink, or a Gmail thread id or URL.",
+  }),
+  collection: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(80)).annotate({
+      description: "Default: Inbox.",
+    }),
+  ),
+});
+export type LibraryReferenceAddInput = typeof LibraryReferenceAddInput.Type;
+
+export const LibraryReferenceReadInput = Schema.Struct({ id: LibraryReferenceId });
+export type LibraryReferenceReadInput = typeof LibraryReferenceReadInput.Type;
+
+export const LibraryReferenceRead = Schema.Struct({
+  reference: LibraryReference,
+  /** The full copy, cut short when very long. */
+  text: Schema.String,
+  truncated: Schema.Boolean,
+});
+export type LibraryReferenceRead = typeof LibraryReferenceRead.Type;
+
+export class LibraryReferenceNotFoundError extends Schema.TaggedError<LibraryReferenceNotFoundError>()(
+  "LibraryReferenceNotFoundError",
+  { id: LibraryReferenceId },
+) {
+  override get message(): string {
+    return `Reference ${this.id} was not found.`;
+  }
+}
+
+/** The source could not be read; `detail` names the source's state, never its content. */
+export class LibraryCaptureError extends Schema.TaggedError<LibraryCaptureError>()(
+  "LibraryCaptureError",
+  { detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
 export class LibrarySecretError extends Schema.TaggedError<LibrarySecretError>()(
   "LibrarySecretError",
   { secret: Schema.String },
@@ -137,6 +259,8 @@ export class LibraryStorageError extends Schema.TaggedError<LibraryStorageError>
 export const LibraryError = Schema.Union([
   LibrarySecretError,
   LibraryMemoryNotFoundError,
+  LibraryReferenceNotFoundError,
+  LibraryCaptureError,
   LibraryStorageError,
 ]);
 export type LibraryError = typeof LibraryError.Type;

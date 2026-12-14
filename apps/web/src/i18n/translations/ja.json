@@ -22690,5 +22690,12 @@
   "72a5691f8b42e408": "Dismissed",
   "802ef70c905a09d1": "Restored",
   "c9c635a1e887a7a0": "Draft edited",
-  "82f70a50364b9d1d": "Timeline"
+  "82f70a50364b9d1d": "Timeline",
+  "d42bb118b5ab8bdd": "Save to library",
+  "59ad0ced13cec77d": "Saved to library",
+  "6a0dbea2a671e073": "Learned from edits",
+  "66cc4bb3fcd0bd6c": ["Reference: ", ["title"]],
+  "f2ff81ccec2f54ba": ["Memory: ", ["title"]],
+  "90d7967c5c7ee7be": "Used",
+  "2f93032a8e018329": "Open original"
 }
