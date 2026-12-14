@@ -164,14 +164,7 @@ const make = Effect.gen(function* () {
   const isAutonomous = (threadId: ThreadId) =>
     items
       .linkedTo(threadId)
-      .pipe(
-        Effect.map((linked) =>
-          linked.some(
-            (item) =>
-              item.kind === "task" && item.source !== "agent" && item.threadIds[0] === threadId,
-          ),
-        ),
-      );
+      .pipe(Effect.map((linked) => linked.some(ItemService.isOwnTask(threadId))));
 
   const modeOf = Effect.fnUntraced(function* (threadId: ThreadId) {
     if ((yield* presence.current).away) return "away" as const;
@@ -314,17 +307,25 @@ const make = Effect.gen(function* () {
   });
   yield* scheduler.register("permission-auto-deny", expireHolds);
 
-  yield* hiding.install((threadId) =>
-    Effect.gen(function* () {
-      if ((yield* modeOf(threadId)) === "here") return [];
-      const shell = yield* threads.getThreadShell(threadId);
-      const projectId = shell?.projectId ?? null;
-      const current = yield* SubscriptionRef.get(rules);
-      return [...new Set(current.map((rule) => rule.signature))].filter(
-        (signature) => ruleFor(current, signature, projectId) === "ask",
-      );
-    }).pipe(Effect.orElseSucceed(() => [])),
-  );
+  const askEveryTime = (projectId: ProjectId | null) =>
+    SubscriptionRef.get(rules).pipe(
+      Effect.map((current) =>
+        [...new Set(current.map((rule) => rule.signature))].filter(
+          (signature) => ruleFor(current, signature, projectId) === "ask",
+        ),
+      ),
+    );
+  yield* hiding.install({
+    hidden: Effect.fn("PermissionPolicy.hidden")(
+      function* (threadId) {
+        if ((yield* modeOf(threadId)) === "here") return [];
+        const shell = yield* threads.getThreadShell(threadId);
+        return yield* askEveryTime(shell?.projectId ?? null);
+      },
+      Effect.orElseSucceed(() => []),
+    ),
+    unavailable: askEveryTime,
+  });
 
   const setRules: PermissionPolicy["Service"]["setRules"] = Effect.fn("PermissionPolicy.setRules")(
     function* (changes) {

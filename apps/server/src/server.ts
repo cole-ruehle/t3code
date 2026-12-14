@@ -875,7 +875,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     }),
   ),
 ).pipe(
-  Layer.provideMerge(Layer.merge(layerOrchestrationApplication, layerItemsAndPresence)),
+  // Items beneath the runtime, whose scheduled tasks file a task Item for each run.
+  Layer.provideMerge(layerOrchestrationApplication.pipe(Layer.provideMerge(layerItemsAndPresence))),
   // One hub, which the feeders above and the workflow store inside the runtime publish to.
   Layer.provideMerge(MilestoneHub.layer),
   Layer.provideMerge(Layer.merge(layerTaskFolders, LayoutCommandApprovalWrites.layer)),

@@ -404,10 +404,13 @@ const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string | Msg> = 
   running: msg({ context: "scheduled task run status" })`Running`,
   succeeded: msg("Succeeded"),
   failed: msg({ context: "scheduled task run status" })`Failed`,
+  timed_out: msg({ context: "scheduled task run status" })`Timed out`,
+  skipped_overlap: msg({ context: "scheduled task run status" })`Skipped: still running`,
 };
 
 function statusVariant(status: ScheduledTask["lastRunStatus"]) {
-  if (status === "failed") return "error";
+  if (status === "failed" || status === "timed_out") return "error";
+  if (status === "skipped_overlap") return "warning";
   if (status === "succeeded") return "success";
   if (status === "running") return "info";
   return "outline";

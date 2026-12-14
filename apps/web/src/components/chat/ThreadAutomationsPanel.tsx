@@ -42,6 +42,8 @@ const STATUS_DOT_CLASS: Record<ScheduledTask["lastRunStatus"], string> = {
   running: "bg-sky-500",
   succeeded: "bg-emerald-500",
   failed: "bg-destructive",
+  timed_out: "bg-destructive",
+  skipped_overlap: "bg-warning",
 };
 
 function taskScheduleLine(

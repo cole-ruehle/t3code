@@ -1,33 +1,42 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
-type Resolve = (threadId: ThreadId) => Effect.Effect<ReadonlyArray<string>>;
+interface Resolvers {
+  /** What this thread's agent must not be offered right now. */
+  readonly hidden: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<string>>;
+  /** The Ask-every-time signatures an unattended run in the project cannot use. */
+  readonly unavailable: (projectId: ProjectId | null) => Effect.Effect<ReadonlyArray<string>>;
+}
 
 /**
- * The signatures a thread's agent must not be offered. Provider adapters are built beneath Items
- * and presence, which decide it, so PermissionPolicy installs the resolver once it starts.
+ * The signatures agents must not be offered. Provider adapters and task launchers are built
+ * beneath Items and presence, which decide it, so PermissionPolicy installs the resolvers once it
+ * starts.
  */
 export class PermissionHiding extends Context.Service<
   PermissionHiding,
-  {
-    readonly hidden: Resolve;
-    readonly install: (resolve: Resolve) => Effect.Effect<void>;
-  }
+  Resolvers & { readonly install: (resolvers: Resolvers) => Effect.Effect<void> }
 >()("t3/permissions/PermissionHiding") {}
 
 export const layer = Layer.effect(
   PermissionHiding,
   Effect.gen(function* () {
-    const resolver = yield* Ref.make<Resolve>(() => Effect.succeed([]));
+    const resolvers = yield* Ref.make<Resolvers>({
+      hidden: () => Effect.succeed([]),
+      unavailable: () => Effect.succeed([]),
+    });
     return PermissionHiding.of({
       hidden: Effect.fn("PermissionHiding.hidden")(function* (threadId) {
-        return yield* (yield* Ref.get(resolver))(threadId);
+        return yield* (yield* Ref.get(resolvers)).hidden(threadId);
       }),
-      install: Effect.fn("PermissionHiding.install")(function* (resolve) {
-        yield* Ref.set(resolver, resolve);
+      unavailable: Effect.fn("PermissionHiding.unavailable")(function* (projectId) {
+        return yield* (yield* Ref.get(resolvers)).unavailable(projectId);
+      }),
+      install: Effect.fn("PermissionHiding.install")(function* (next) {
+        yield* Ref.set(resolvers, next);
       }),
     });
   }),

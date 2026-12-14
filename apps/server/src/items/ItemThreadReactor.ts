@@ -2,6 +2,7 @@ import type {
   Item,
   ItemExternalRef,
   OrchestrationV2DomainEvent,
+  OrchestrationV2Run,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2TurnItem,
   ThreadId,
@@ -18,13 +19,12 @@ import * as PermissionPolicy from "../permissions/PermissionPolicy.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ItemService from "./ItemService.ts";
 import type { ItemTransitionInput } from "./ItemService.ts";
+import * as ItemTaskLauncher from "./ItemTaskLauncher.ts";
 
 type RequestTurnItem = Extract<
   OrchestrationV2TurnItem,
   { readonly type: "approval_request" | "user_input_request" }
 >;
-
-const TITLE_LIMIT = 80;
 
 const APPROVAL_LABELS: Record<string, string> = {
   command: "Approve a command",
@@ -43,10 +43,6 @@ export class ItemThreadReactor extends Context.Service<
   }
 >()("t3/items/ItemThreadReactor") {}
 
-// Agents also link threads to the follow-ups they file; only a task started for its thread follows it.
-const ownTask = (threadId: ThreadId) => (item: Item) =>
-  item.kind === "task" && item.source !== "agent" && item.threadIds[0] === threadId;
-
 const requestOf = (item: Item): Extract<ItemExternalRef, { type: "runtime_request" }> | null =>
   item.externalRef?.type === "runtime_request" ? item.externalRef : null;
 
@@ -56,14 +52,11 @@ const settledOutcome = (request: OrchestrationV2RuntimeRequest) => {
   return request.decision === "decline" || request.decision === "cancel" ? "Denied." : "Approved.";
 };
 
-const clip = (text: string) =>
-  text.length <= TITLE_LIMIT ? text : `${text.slice(0, TITLE_LIMIT - 1).trimEnd()}…`;
-
 const decisionFor = (turnItem: RequestTurnItem, task: Item, signature: string | undefined) => {
   if (turnItem.type === "user_input_request") {
     const question = turnItem.questions[0]?.question;
     return {
-      title: clip(question ?? `Answer a question · ${task.title}`),
+      title: ItemService.clipTitle(question ?? `Answer a question · ${task.title}`),
       need: question ?? null,
       ref: {
         type: "runtime_request" as const,
@@ -76,7 +69,9 @@ const decisionFor = (turnItem: RequestTurnItem, task: Item, signature: string | 
   }
   const detail = turnItem.prompt ?? turnItem.reason;
   return {
-    title: clip(`${APPROVAL_LABELS[turnItem.requestKind] ?? "Approve"} · ${task.title}`),
+    title: ItemService.clipTitle(
+      `${APPROVAL_LABELS[turnItem.requestKind] ?? "Approve"} · ${task.title}`,
+    ),
     need: detail ?? null,
     ref: {
       type: "runtime_request" as const,
@@ -93,9 +88,12 @@ const decisionFor = (turnItem: RequestTurnItem, task: Item, signature: string | 
 /** The reaction to one domain event, apart from the event stream so it can be driven directly. */
 export const makeHandle = Effect.gen(function* () {
   const items = yield* ItemService.ItemService;
-  // Optional so the reactor runs without the ledger, as in tests that drive it directly.
+  // Optional so the reactor runs without the ledger or launcher, as in tests that drive it directly.
   const policy = Option.getOrUndefined(
     yield* Effect.serviceOption(PermissionPolicy.PermissionPolicy),
+  );
+  const launcher = Option.getOrUndefined(
+    yield* Effect.serviceOption(ItemTaskLauncher.ItemTaskLauncher),
   );
 
   // Another writer (a person acting on the Item) may have moved it first; that move stands.
@@ -109,7 +107,7 @@ export const makeHandle = Effect.gen(function* () {
     signature?: string,
   ) {
     const linked = yield* items.linkedTo(turnItem.threadId);
-    const task = linked.find(ownTask(turnItem.threadId));
+    const task = linked.find(ItemService.isOwnTask(turnItem.threadId));
     if (task === undefined) return;
     if (linked.some((item) => requestOf(item)?.requestId === turnItem.requestId)) return;
     const decision = decisionFor(turnItem, task, signature);
@@ -139,7 +137,7 @@ export const makeHandle = Effect.gen(function* () {
     if (decision.status === "needs_you") {
       yield* move(decision, { type: "complete", outcome: settledOutcome(request) });
     }
-    const task = linked.find(ownTask(threadId));
+    const task = linked.find(ItemService.isOwnTask(threadId));
     const stillOpen = linked.some(
       (item) => item.id !== decision.id && requestOf(item) !== null && item.status === "needs_you",
     );
@@ -148,9 +146,21 @@ export const makeHandle = Effect.gen(function* () {
     }
   });
 
-  const settleRun = Effect.fnUntraced(function* (threadId: ThreadId, failed: string | null) {
-    const task = (yield* items.linkedTo(threadId)).find(ownTask(threadId));
+  const settleRun = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    failed: string | null,
+    run?: OrchestrationV2Run,
+  ) {
+    const task = (yield* items.linkedTo(threadId)).find(ItemService.isOwnTask(threadId));
     if (task === undefined) return;
+    if (
+      run !== undefined &&
+      task.status === "working" &&
+      launcher !== undefined &&
+      (yield* launcher.recover(task, run))
+    ) {
+      return;
+    }
     if (failed !== null && (task.status === "working" || task.status === "needs_you")) {
       yield* move(task, { type: "needs_you", need: failed, flag: "failed" });
     } else if (failed === null && task.status === "working") {
@@ -186,7 +196,7 @@ export const makeHandle = Effect.gen(function* () {
             case "completed":
               return yield* settleRun(event.threadId, null);
             case "failed":
-              return yield* settleRun(event.threadId, "The run failed.");
+              return yield* settleRun(event.threadId, "The run failed.", event.payload);
             case "interrupted":
               return yield* settleRun(event.threadId, "The run was interrupted.");
             default:

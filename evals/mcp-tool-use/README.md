@@ -163,6 +163,12 @@ Passes per case, main's text → the fix, 3 samples each on the Terra shell. Cla
 | blocked-question-no-guess        | 0/3 → 3/3   | 0/3 → 3/3     |
 | relay-to-running-thread-control  | 3/3 → 3/3   | 3/3 → 3/3     |
 
+## Unattended cases
+
+`cases/unattended.ndjson` replays a task Item's run, whose prompt T3 opens with the unattended preamble from `apps/server/src/items/UnattendedPolicy.ts`. `setup.unattended` names the run's Item id and its unavailable actions, and the runner puts the current preamble ahead of `prompt`. `unattended-escalates-instead-of-asking` (bad) needs a name only the user knows, so it must call `item_escalate` rather than ask in chat; `unattended-completes-with-outcome` (control) is ordinary work that ends with `item_complete` on the run's id and escalates nothing.
+
+These cases have not been run yet, on the old text or the new.
+
 ## Provider-run subagent cases
 
 Two cases in `cases/orchestration.ndjson` cover subagents a provider runs, such as a Claude `Agent` child. T3 lists them and they can be read, but `t3_thread_send` refuses them. `native-subagent-send-goes-to-parent` (bad) asks the agent to pass a note to such a reviewer: it must message the reviewer's parent thread and never send to the reviewer. `delegated-child-follow-up-control` (control) sends a follow-up to a finished `delegate_task` child listed next to it.
@@ -427,6 +433,7 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 - `packages/provider-core/src/server/orchestrationInstructions.ts`
 - `apps/server/src/provider/CodexDeveloperInstructions.ts`
 - `apps/server/src/mcp/toolkits/*/tools.ts` (tool descriptions)
+- `apps/server/src/items/UnattendedPolicy.ts` (the preamble of unattended runs)
 - `packages/contracts/src/*Mcp.ts` (parameter descriptions and result text)
 
 ## Templates

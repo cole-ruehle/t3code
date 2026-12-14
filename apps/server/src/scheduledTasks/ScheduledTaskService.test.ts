@@ -567,9 +567,15 @@ it.effect("thread cleanup notifies subscribers and a finishing run cannot recrea
 );
 
 it.effect.each([
-  { status: "failed", error: "Weekly usage limit reached", heldWarning: false },
-  { status: "interrupted", error: "The run was stopped.", heldWarning: false },
-  { status: "completed", error: null, heldWarning: true },
+  { status: "failed", recorded: "failed", error: "Weekly usage limit reached", heldWarning: false },
+  { status: "interrupted", recorded: "failed", error: "The run was stopped.", heldWarning: false },
+  { status: "completed", recorded: "succeeded", error: null, heldWarning: true },
+  {
+    status: "running",
+    recorded: "timed_out",
+    error: "The run was still going 24 hours after it started.",
+    heldWarning: false,
+  },
 ] as const)("an accepted run that ends $status (held: $heldWarning) records it", (outcome) =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("project:test");
@@ -641,7 +647,8 @@ it.effect.each([
         runtimeMode: "full-access",
         interactionMode: "default",
       });
-      yield* service.runNow({ id: task.id });
+      const { task: dispatched } = yield* service.runNow({ id: task.id });
+      assert.equal(dispatched.lastRunStatus, "running");
       if (outcome.heldWarning) {
         const sql = yield* SqlClient.SqlClient;
         yield* sql`UPDATE scheduled_tasks SET last_run_status = 'failed',
@@ -650,7 +657,7 @@ it.effect.each([
       }
       const failed = yield* service.subscribeList().pipe(
         Stream.map(({ tasks }) => tasks.find((candidate) => candidate.id === task.id)),
-        Stream.filter((current) => current?.lastRunError === outcome.error),
+        Stream.filter((current) => current?.lastRunStatus === outcome.recorded),
         Stream.runHead,
         Effect.forkChild,
       );
@@ -658,6 +665,82 @@ it.effect.each([
       const recorded = Option.getOrUndefined(yield* Fiber.join(failed));
       assert.equal(recorded?.lastRunError, outcome.error);
       assert.equal(recorded?.runCount, 1);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("a new-thread firing is skipped while the previous run is still going", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("project:test");
+    const ended = yield* Deferred.make<void>();
+    const launches = yield* Ref.make<ReadonlyArray<string>>([]);
+    const run = { id: "run:overlap", status: "completed", rootNodeId: "node:root" };
+    const layer = ScheduledTaskService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          ManagedPolicy.layerTest(),
+          Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+            launch: (input) =>
+              Ref.update(launches, (all) => [...all, input.initialMessage?.messageId ?? ""]).pipe(
+                Effect.as({ threadId: ThreadId.make("thread:overlap"), resumed: false } as never),
+              ),
+          }),
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            getThreadShell: () => Effect.succeed(threadShell(projectId)),
+            getProjectThreadRecords: () =>
+              Effect.map(
+                Ref.get(launches),
+                ([userMessageId]) => ({ runs: [{ ...run, userMessageId }] }) as never,
+              ),
+            waitForThread: (input) =>
+              Deferred.await(ended).pipe(
+                Effect.as({ threadId: input.threadId, run, timedOut: false } as never),
+              ),
+          }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+            namedProjectsRoot: "/projects",
+            isScratchProject: () => Effect.succeed(false),
+          }),
+          NodeCrypto.layer,
+          Scheduler.layer,
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const { task } = yield* service.upsert({
+        id: ScheduledTaskId.make("task:overlap"),
+        title: "Triage new issues",
+        prompt: "Triage the new issues",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId,
+        threadId: null,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      const statusOf = (status: string) =>
+        service.subscribeList().pipe(
+          Stream.map(({ tasks }) => tasks.find((candidate) => candidate.id === task.id)),
+          Stream.filter((current) => current?.lastRunStatus === status),
+          Stream.runHead,
+          Effect.map(Option.getOrUndefined),
+        );
+      yield* service.runNow({ id: task.id });
+      const skipped = yield* Effect.forkChild(statusOf("skipped_overlap"));
+      yield* TestClock.adjust("2 minutes");
+      assert.equal(
+        (yield* Fiber.join(skipped))?.lastRunError,
+        "Skipped: the previous run had not finished.",
+      );
+      assert.lengthOf(yield* Ref.get(launches), 1);
+      // The run's real ending replaces the skip.
+      const finished = yield* Effect.forkChild(statusOf("succeeded"));
+      yield* Deferred.succeed(ended, undefined);
+      assert.isNull((yield* Fiber.join(finished))?.lastRunError);
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
@@ -714,7 +797,8 @@ it.effect("a one-time task is removed once its turn completes", () =>
       });
       const dispatched = service.subscribeList().pipe(
         Stream.map(({ tasks }) => tasks.find((candidate) => candidate.id === task.id)),
-        Stream.filter((current) => current?.lastRunStatus === "succeeded"),
+        // Dispatched: still running, and recorded once the dispatch lands.
+        Stream.filter((current) => current?.lastRunStatus === "running" && current.runCount > 0),
         Stream.runHead,
       );
       const removed = service.subscribeList().pipe(

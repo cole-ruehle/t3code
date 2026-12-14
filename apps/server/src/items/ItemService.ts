@@ -43,6 +43,15 @@ export type ItemTransitionInput =
   | { readonly type: "start" | "drop" | "resume" }
   | { readonly type: "needs_you"; readonly need?: string; readonly flag?: ItemFlag };
 
+const TITLE_LIMIT = 80;
+
+export const clipTitle = (text: string) =>
+  text.length <= TITLE_LIMIT ? text : `${text.slice(0, TITLE_LIMIT - 1).trimEnd()}…`;
+
+/** The task Item a thread was started for. Agents also link threads to follow-ups they file. */
+export const isOwnTask = (threadId: ThreadId) => (item: Item) =>
+  item.kind === "task" && item.source !== "agent" && item.threadIds[0] === threadId;
+
 // Bounds the subscription's first payload; older Items stay reachable through items.get.
 const SNAPSHOT_LIMIT = 500;
 

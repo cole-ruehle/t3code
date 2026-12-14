@@ -69,6 +69,7 @@ import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environme
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { ItemsToolkit } from "../../apps/server/src/mcp/toolkits/items/tools.ts";
+import { preamble as unattendedPreamble } from "../../apps/server/src/items/UnattendedPolicy.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
 import { OrchestratorToolkit } from "../../apps/server/src/mcp/toolkits/orchestrator/tools.ts";
 import { PreviewToolkit } from "../../apps/server/src/mcp/toolkits/preview/tools.ts";
@@ -406,6 +407,10 @@ export const McpToolUseCase = Schema.Struct({
     /** The thread is a side chat's first turn: T3 puts the parent's digest ahead of `prompt`. */
     sideChat: Schema.optional(
       Schema.Struct({ parentThreadId: Schema.String, digest: Schema.Array(Schema.String) }),
+    ),
+    /** A task Item's run: T3 puts the unattended preamble ahead of `prompt`. */
+    unattended: Schema.optional(
+      Schema.Struct({ itemId: Schema.String, unavailable: Schema.Array(Schema.String) }),
     ),
   }),
   /** Empty to resume a top-level thread without side-chat context after its last tool result. */
@@ -1301,10 +1306,15 @@ export const buildMessages = (sample: Sample) => {
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
+  const unattended = testCase.setup.unattended;
+  const caseText =
+    unattended === undefined
+      ? testCase.prompt
+      : `${unattendedPreamble({ itemId: Contracts.ItemId.make(unattended.itemId), unavailable: unattended.unavailable })}\n\n${testCase.prompt}`;
   const userText =
     testCase.promptContext === undefined
-      ? testCase.prompt
-      : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
+      ? caseText
+      : projectComposerContextForProvider({ text: caseText, ...testCase.promptContext });
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
