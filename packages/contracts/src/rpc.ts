@@ -529,6 +529,13 @@ import {
   EmailThreadContextInput,
 } from "./email.ts";
 import {
+  LibraryError,
+  LibrarySearchInput,
+  LibrarySearchResult,
+  LibraryStats,
+  LibraryStatsInput,
+} from "./library.ts";
+import {
   PresencePingInput,
   PresenceSetInput,
   PresenceState,
@@ -766,6 +773,9 @@ export const WS_METHODS = {
   emailSampleEvent: "email.sampleEvent",
   emailThreadContext: "email.threadContext",
   emailInviteContext: "email.inviteContext",
+
+  librarySearch: "library.search",
+  libraryStats: "library.stats",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2834,6 +2844,20 @@ const WsEmailInviteContextRpc = Rpc.make(WS_METHODS.emailInviteContext, {
   error: Schema.Union([ItemError, EnvironmentAuthorizationError]),
 });
 
+const LibraryRpcError = Schema.Union([LibraryError, EnvironmentAuthorizationError]);
+
+const WsLibrarySearchRpc = Rpc.make(WS_METHODS.librarySearch, {
+  payload: LibrarySearchInput,
+  success: LibrarySearchResult,
+  error: LibraryRpcError,
+});
+
+const WsLibraryStatsRpc = Rpc.make(WS_METHODS.libraryStats, {
+  payload: LibraryStatsInput,
+  success: LibraryStats,
+  error: LibraryRpcError,
+});
+
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
   payload: PresenceSubscribeInput,
   success: PresenceState,
@@ -3067,6 +3091,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsEmailSampleEventRpc,
   WsEmailThreadContextRpc,
   WsEmailInviteContextRpc,
+  WsLibrarySearchRpc,
+  WsLibraryStatsRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

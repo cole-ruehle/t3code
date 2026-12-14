@@ -175,6 +175,15 @@ overrides:
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64-musl": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-arm64": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64": "-"
+  # LanceDB's optional embedding integrations (the library embeds with onnxruntime-node) and
+  # Arrow's arrow2csv CLI dependencies; neither is loaded at runtime.
+  "@lancedb/lancedb>@huggingface/transformers": "-"
+  "@lancedb/lancedb>openai": "-"
+  "apache-arrow>command-line-args": "-"
+  "apache-arrow>command-line-usage": "-"
+  "apache-arrow>json-bignum": "-"
+  "apache-arrow>@types/command-line-args": "-"
+  "apache-arrow>@types/command-line-usage": "-"
   "@clerk/backend": "catalog:"
   "@clerk/clerk-js": "catalog:"
   "@clerk/clerk-js>@base-org/account": "-"

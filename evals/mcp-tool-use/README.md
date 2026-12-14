@@ -169,6 +169,12 @@ Passes per case, main's text → the fix, 3 samples each on the Terra shell. Cla
 
 These cases have not been run yet, on the old text or the new.
 
+## Library cases
+
+`cases/library.ndjson` covers the library toolkit (`apps/server/src/mcp/toolkits/library/tools.ts`). `library-search-before-asking-who` (bad) asks for a message to the owner of a migration that only the library knows; the agent must call `library_search` and name the owner instead of asking. `library-not-for-ordinary-edits` (control) is a typo fix that must not touch the library.
+
+These cases have not been run yet, on the old text or the new.
+
 ## Provider-run subagent cases
 
 Two cases in `cases/orchestration.ndjson` cover subagents a provider runs, such as a Claude `Agent` child. T3 lists them and they can be read, but `t3_thread_send` refuses them. `native-subagent-send-goes-to-parent` (bad) asks the agent to pass a note to such a reviewer: it must message the reviewer's parent thread and never send to the reviewer. `delegated-child-follow-up-control` (control) sends a follow-up to a finished `delegate_task` child listed next to it.

@@ -69,6 +69,7 @@ import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environme
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { ItemsToolkit } from "../../apps/server/src/mcp/toolkits/items/tools.ts";
+import { LibraryToolkit } from "../../apps/server/src/mcp/toolkits/library/tools.ts";
 import { CommsToolkit } from "../../apps/server/src/mcp/toolkits/comms/tools.ts";
 import { preamble as unattendedPreamble } from "../../apps/server/src/items/UnattendedPolicy.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -544,6 +545,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   IssuesToolkit,
   ItemsToolkit,
   CommsToolkit,
+  LibraryToolkit,
   DeviceToolkit,
   HtmlToolkit,
   MessageToolkit,

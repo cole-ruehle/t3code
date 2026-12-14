@@ -52,6 +52,9 @@ import * as SlackReplies from "./comms/slack/SlackReplies.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
+import * as Embedder from "./library/Embedder.ts";
+import * as LibraryService from "./library/LibraryService.ts";
+import * as LibraryStore from "./library/LibraryStore.ts";
 import * as IntakeAgents from "./comms/IntakeAgents.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
@@ -942,6 +945,9 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
 
 const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
   Layer.provideMerge(layerPtyAdapter),
+  Layer.provideMerge(
+    LibraryService.layer.pipe(Layer.provide(LibraryStore.layer), Layer.provide(Embedder.layer)),
+  ),
   Layer.provideMerge(AcpRegistrySupport.layerFromHost.pipe(Layer.provide(ProviderHostLive.layer))),
   Layer.provideMerge(
     Layer.mergeAll(

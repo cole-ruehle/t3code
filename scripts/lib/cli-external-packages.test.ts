@@ -90,9 +90,19 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
 
   const isRuntimeExternal = isRuntimeExternalCliDependency;
   // Only onnxruntime-node's postinstall requires these; its runtime needs onnxruntime-common.
-  const installScriptOnly = new Set([
+  // The LanceDB and Arrow entries are type-only or cut by pnpm-workspace.yaml overrides.
+  const notLoadedAtRuntime = new Set([
     "onnxruntime-node -> adm-zip",
     "onnxruntime-node -> global-agent",
+    "@lancedb/lancedb -> @huggingface/transformers",
+    "@lancedb/lancedb -> openai",
+    "@lancedb/lancedb -> @types/node",
+    "apache-arrow -> @types/node",
+    "apache-arrow -> @types/command-line-args",
+    "apache-arrow -> @types/command-line-usage",
+    "apache-arrow -> command-line-args",
+    "apache-arrow -> command-line-usage",
+    "apache-arrow -> json-bignum",
   ]);
 
   it.effect("keeps every runtime dependency of an external package external too", () =>
@@ -115,7 +125,7 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
           ...manifest.peerDependencies,
         };
         for (const dependency of Object.keys(declared)) {
-          if (installScriptOnly.has(`${name} -> ${dependency}`)) continue;
+          if (notLoadedAtRuntime.has(`${name} -> ${dependency}`)) continue;
           if (!isRuntimeExternal(dependency)) {
             violations.push(`${name} -> ${dependency}`);
           }

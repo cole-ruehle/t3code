@@ -118,6 +118,8 @@ import * as CommsHandlers from "./toolkits/comms/handlers.ts";
 import { CommsToolkit } from "./toolkits/comms/tools.ts";
 import * as ItemsHandlers from "./toolkits/items/handlers.ts";
 import { ItemsToolkit } from "./toolkits/items/tools.ts";
+import * as LibraryHandlers from "./toolkits/library/handlers.ts";
+import { LibraryToolkit } from "./toolkits/library/tools.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
   DeviceScreenshotTool,
@@ -1629,6 +1631,8 @@ const layerItemsToolkit = toolkitRegistration(ItemsToolkit, ItemsHandlers.layer)
 
 const layerCommsToolkit = toolkitRegistration(CommsToolkit, CommsHandlers.layer);
 
+const layerLibraryToolkit = toolkitRegistration(LibraryToolkit, LibraryHandlers.layer);
+
 const layerDeviceStandardToolkitRegistration = toolkitRegistration(
   DeviceStandardToolkit,
   DeviceHandlers.layerStandard,
@@ -1690,6 +1694,7 @@ export const layerTools = Layer.mergeAll(
   layerIssuesToolkit,
   layerItemsToolkit,
   layerCommsToolkit,
+  layerLibraryToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,

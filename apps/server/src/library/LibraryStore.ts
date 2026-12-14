@@ -1,0 +1,326 @@
+import * as NodeModule from "node:module";
+
+import {
+  type LibraryMemory,
+  LibraryMemoryId,
+  type LibraryMemoryKind,
+  LibraryMemoryKind as LibraryMemoryKindSchema,
+  type LibrarySearchFilters,
+  LibraryStorageError,
+} from "@t3tools/contracts";
+import type * as LanceDB from "@lancedb/lancedb";
+import type * as Arrow from "apache-arrow";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+
+import * as ServerConfig from "../config.ts";
+import * as Embedder from "./Embedder.ts";
+
+export type MemoryVector = { readonly memory: LibraryMemory; readonly vector: Float32Array };
+
+export type LibraryCounts = {
+  readonly memories: number;
+  readonly byKind: Record<LibraryMemoryKind, number>;
+  readonly pending: number;
+  readonly bytes: number;
+};
+
+/** Where memories and their vectors live; swappable without touching LibraryService. */
+export class LibraryStore extends Context.Service<
+  LibraryStore,
+  {
+    /** Inserts or replaces a memory; it waits for a vector until `setVectors`. */
+    readonly upsert: (memory: LibraryMemory) => Effect.Effect<void, LibraryStorageError>;
+    readonly remove: (id: LibraryMemoryId) => Effect.Effect<boolean, LibraryStorageError>;
+    /** Memories without a vector from `model`. */
+    readonly pending: (
+      model: string,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<LibraryMemory>, LibraryStorageError>;
+    /** Skips memories forgotten or rewritten since they were read. */
+    readonly setVectors: (
+      model: string,
+      rows: ReadonlyArray<MemoryVector>,
+    ) => Effect.Effect<void, LibraryStorageError>;
+    readonly nearest: (
+      vector: Float32Array,
+      model: string,
+      filters: LibrarySearchFilters,
+      k: number,
+    ) => Effect.Effect<ReadonlyArray<LibraryMemory>, LibraryStorageError>;
+    readonly keyword: (
+      query: string,
+      filters: LibrarySearchFilters,
+      k: number,
+    ) => Effect.Effect<ReadonlyArray<LibraryMemory>, LibraryStorageError>;
+    readonly counts: (model: string) => Effect.Effect<LibraryCounts, LibraryStorageError>;
+    /** Merges small write fragments and drops old versions. */
+    readonly compact: Effect.Effect<void, LibraryStorageError>;
+  }
+>()("t3/library/LibraryStore") {}
+
+const TABLE = "memories";
+
+type Row = {
+  readonly id: string;
+  readonly kind: string;
+  readonly subject: string;
+  readonly text: string;
+  readonly source: string;
+  readonly confidence: number;
+  readonly collection: string;
+  readonly people: string;
+  readonly projects: string;
+  readonly tags: string;
+  readonly search: string;
+  readonly createdAt: string;
+  readonly model: string;
+  readonly vector: ArrayLike<number>;
+};
+
+// Filters match names case-insensitively through a `|person:priya|` tag column; characters
+// that SQL LIKE or the tag syntax treat specially are folded to spaces.
+const tagName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[%_|\\']/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const tag = (type: "person" | "project", name: string) => `|${type}:${tagName(name)}|`;
+const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+
+const toRow = (memory: LibraryMemory, model: string, vector: ArrayLike<number>): Row => {
+  const people = memory.kind === "person" ? [memory.subject, ...memory.people] : memory.people;
+  const projects =
+    memory.kind === "project" ? [memory.subject, ...memory.projects] : memory.projects;
+  return {
+    id: memory.id,
+    kind: memory.kind,
+    subject: memory.subject,
+    text: memory.text,
+    source: memory.source,
+    confidence: memory.confidence,
+    collection: memory.collection ?? "",
+    people: JSON.stringify(memory.people),
+    projects: JSON.stringify(memory.projects),
+    tags: [
+      ...people.map((name) => tag("person", name)),
+      ...projects.map((name) => tag("project", name)),
+    ].join(""),
+    search: `${memory.subject}. ${memory.text}`,
+    createdAt: memory.createdAt,
+    model,
+    vector: Array.from(vector),
+  };
+};
+
+const fromRow = (row: Row): LibraryMemory => ({
+  id: LibraryMemoryId.make(row.id),
+  kind: row.kind as LibraryMemoryKind,
+  subject: row.subject,
+  text: row.text,
+  source: row.source,
+  confidence: row.confidence,
+  collection: row.collection === "" ? null : row.collection,
+  people: JSON.parse(row.people),
+  projects: JSON.parse(row.projects),
+  createdAt: row.createdAt,
+});
+
+const filterSql = (filters: LibrarySearchFilters) => {
+  const parts: string[] = [];
+  if (filters.kind) parts.push(`kind = ${quote(filters.kind)}`);
+  if (filters.collection) parts.push(`collection = ${quote(filters.collection)}`);
+  if (filters.person) parts.push(`tags LIKE ${quote(`%${tag("person", filters.person)}%`)}`);
+  if (filters.project) parts.push(`tags LIKE ${quote(`%${tag("project", filters.project)}%`)}`);
+  const since = filters.since === undefined ? Option.none() : DateTime.make(filters.since);
+  if (Option.isSome(since)) parts.push(`createdAt > ${quote(DateTime.formatIso(since.value))}`);
+  return parts;
+};
+
+const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimensions: number) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const require = NodeModule.createRequire(import.meta.url);
+
+  const createTable = async (db: LanceDB.Connection, rows: ReadonlyArray<Row>) => {
+    const lancedb: typeof LanceDB = require("@lancedb/lancedb");
+    const arrow: typeof Arrow = require("apache-arrow");
+    const text = (name: string) => new arrow.Field(name, new arrow.Utf8(), false);
+    const schema = new arrow.Schema([
+      ...["id", "kind", "subject", "text", "source", "collection"].map(text),
+      new arrow.Field("confidence", new arrow.Float64(), false),
+      ...["people", "projects", "tags", "search", "createdAt", "model"].map(text),
+      new arrow.Field(
+        "vector",
+        new arrow.FixedSizeList(dimensions, new arrow.Field("item", new arrow.Float32(), true)),
+        false,
+      ),
+    ]);
+    const table = await db.createEmptyTable(TABLE, schema, { mode: "overwrite" });
+    await table.createIndex("search", { config: lancedb.Index.fts() });
+    if (rows.length > 0) await table.add([...rows]);
+    return table;
+  };
+
+  // A table from a model with other dimensions is rebuilt, every memory pending again.
+  const openTable = async () => {
+    const lancedb: typeof LanceDB = require("@lancedb/lancedb");
+    const db = await lancedb.connect(directory);
+    if (!(await db.tableNames()).includes(TABLE)) return createTable(db, []);
+    const table = await db.openTable(TABLE);
+    const vector = (await table.schema()).fields.find((field) => field.name === "vector");
+    if ((vector?.type as Arrow.FixedSizeList | undefined)?.listSize === dimensions) return table;
+    const rows = (await table.query().toArray()) as Row[];
+    const zero = new Float32Array(dimensions);
+    return createTable(
+      db,
+      rows.map((row) => toRow(fromRow(row), "", zero)),
+    );
+  };
+
+  // Opened on first use so a platform without LanceDB's binary only loses the library.
+  let opening: Promise<LanceDB.Table> | undefined;
+  const table = () => {
+    opening ??= openTable();
+    opening.catch(() => {
+      opening = undefined;
+    });
+    return opening;
+  };
+  const use = <A>(operation: string, run: (table: LanceDB.Table) => Promise<A>) =>
+    Effect.tryPromise({
+      try: () => table().then(run),
+      catch: (cause) => new LibraryStorageError({ operation, cause }),
+    });
+
+  const zero = new Float32Array(dimensions);
+
+  const upsert: LibraryStore["Service"]["upsert"] = (memory) =>
+    use("write to", (t) =>
+      t
+        .mergeInsert("id")
+        .whenMatchedUpdateAll()
+        .whenNotMatchedInsertAll()
+        .execute([toRow(memory, "", zero)]),
+    ).pipe(Effect.asVoid, Effect.withSpan("LibraryStore.upsert"));
+
+  const remove: LibraryStore["Service"]["remove"] = (id) =>
+    use("delete from", async (t) => {
+      const filter = `id = ${quote(id)}`;
+      if ((await t.countRows(filter)) === 0) return false;
+      await t.delete(filter);
+      return true;
+    }).pipe(Effect.withSpan("LibraryStore.remove"));
+
+  const pending: LibraryStore["Service"]["pending"] = (model, limit) =>
+    use("read", async (t) => {
+      const rows = await t
+        .query()
+        .where(`model != ${quote(model)}`)
+        .limit(limit)
+        .toArray();
+      return (rows as Row[]).map(fromRow);
+    }).pipe(Effect.withSpan("LibraryStore.pending"));
+
+  const setVectors: LibraryStore["Service"]["setVectors"] = (model, rows) =>
+    rows.length === 0
+      ? Effect.void
+      : use("write to", (t) =>
+          t
+            .mergeInsert("id")
+            .whenMatchedUpdateAll({
+              where: "target.text = source.text AND target.subject = source.subject",
+            })
+            .execute(rows.map(({ memory, vector }) => toRow(memory, model, vector))),
+        ).pipe(Effect.asVoid, Effect.withSpan("LibraryStore.setVectors"));
+
+  const nearest: LibraryStore["Service"]["nearest"] = (vector, model, filters, k) =>
+    use("search", async (t) => {
+      const rows = await t
+        .vectorSearch(Array.from(vector))
+        .distanceType("cosine")
+        .where([`model = ${quote(model)}`, ...filterSql(filters)].join(" AND "))
+        .limit(k)
+        .toArray();
+      return (rows as Row[]).map(fromRow);
+    }).pipe(Effect.withSpan("LibraryStore.nearest"));
+
+  const keyword: LibraryStore["Service"]["keyword"] = (query, filters, k) =>
+    use("search", async (t) => {
+      let search = t.search(query, "fts").limit(k);
+      const filter = filterSql(filters);
+      if (filter.length > 0) search = search.where(filter.join(" AND "));
+      return ((await search.toArray()) as Row[]).map(fromRow);
+    }).pipe(Effect.withSpan("LibraryStore.keyword"));
+
+  const directoryBytes = Effect.gen(function* () {
+    if (!(yield* fs.exists(directory))) return 0;
+    let bytes = 0;
+    for (const entry of yield* fs.readDirectory(directory, { recursive: true })) {
+      const info = yield* fs.stat(path.join(directory, entry));
+      if (info.type === "File") bytes += Number(info.size);
+    }
+    return bytes;
+  }).pipe(Effect.mapError((cause) => new LibraryStorageError({ operation: "measure", cause })));
+
+  const counts: LibraryStore["Service"]["counts"] = (model) =>
+    Effect.all([
+      use("count", async (t) => {
+        const byKind = Object.fromEntries(
+          await Promise.all(
+            LibraryMemoryKindSchema.literals.map(
+              async (kind) => [kind, await t.countRows(`kind = ${quote(kind)}`)] as const,
+            ),
+          ),
+        ) as Record<LibraryMemoryKind, number>;
+        return {
+          memories: await t.countRows(),
+          byKind,
+          pending: await t.countRows(`model != ${quote(model)}`),
+        };
+      }),
+      directoryBytes,
+    ]).pipe(
+      Effect.map(([rowCounts, bytes]) => ({ ...rowCounts, bytes })),
+      Effect.withSpan("LibraryStore.counts"),
+    );
+
+  const compact: LibraryStore["Service"]["compact"] = DateTime.now.pipe(
+    Effect.flatMap((now) =>
+      use("compact", (t) => t.optimize({ cleanupOlderThan: DateTime.toDateUtc(now) })),
+    ),
+    Effect.asVoid,
+    Effect.withSpan("LibraryStore.compact"),
+  );
+
+  return LibraryStore.of({
+    upsert,
+    remove,
+    pending,
+    setVectors,
+    nearest,
+    keyword,
+    counts,
+    compact,
+  });
+});
+
+export const layerAt = (directory: string) =>
+  Layer.effect(
+    LibraryStore,
+    Effect.flatMap(Embedder.Embedder, ({ model }) => make(directory, model.dimensions)),
+  );
+
+export const layer = Layer.unwrap(
+  Effect.gen(function* () {
+    const { stateDir } = yield* ServerConfig.ServerConfig;
+    const path = yield* Path.Path;
+    return layerAt(path.join(stateDir, "library", "lancedb"));
+  }),
+);

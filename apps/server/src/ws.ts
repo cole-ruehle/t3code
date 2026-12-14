@@ -173,6 +173,7 @@ import * as SlackReplies from "./comms/slack/SlackReplies.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
+import * as LibraryService from "./library/LibraryService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2136,6 +2137,7 @@ export const layerWsRpc = (
       const email = yield* EmailConnection.EmailConnection;
       const emailReplies = yield* EmailReplies.EmailReplies;
       const invites = yield* InviteService.InviteService;
+      const library = yield* LibraryService.LibraryService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3342,6 +3344,8 @@ export const layerWsRpc = (
         [WS_METHODS.emailSampleEvent]: (_input) => email.sampleEvent,
         [WS_METHODS.emailThreadContext]: (input) => emailReplies.threadContext(input.itemId),
         [WS_METHODS.emailInviteContext]: (input) => invites.context(input.itemId),
+        [WS_METHODS.librarySearch]: (input) => library.search(input),
+        [WS_METHODS.libraryStats]: (_input) => library.stats,
         [WS_METHODS.presenceSubscribe]: (_input) => presence.changes,
         [WS_METHODS.presencePing]: (_input) => presence.ping,
         [WS_METHODS.presenceSet]: (input) => presence.set(input.away),

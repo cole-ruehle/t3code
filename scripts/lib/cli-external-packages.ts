@@ -13,6 +13,14 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "@transcribe-cpp/",
   "koffi",
   "@koromix/",
+  // The library store loads LanceDB's per-platform napi binary; it takes Arrow tables from its peer.
+  "@lancedb/",
+  "apache-arrow",
+  "@opentelemetry/api",
+  "reflect-metadata",
+  "@swc/helpers",
+  "tslib",
+  "flatbuffers",
   // The dictation cleanup worker requires it from disk and it loads per-platform binaries.
   "onnxruntime-node",
   "onnxruntime-common",
