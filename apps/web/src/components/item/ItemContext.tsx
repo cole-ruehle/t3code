@@ -2,10 +2,14 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, Item } from "@t3tools/contracts";
 import { T } from "gt-react";
 
+import { SlackThreadContext } from "./context/SlackThreadContext";
 import { ItemThreadLink } from "./ItemTimeline";
 
-/** Where the Item came from. Slack and email sources fill this in later; for now, its thread. */
+/** Where the Item came from: its Slack conversation, or the thread it was raised in. */
 export function ItemContext({ environmentId, item }: { environmentId: EnvironmentId; item: Item }) {
+  if (item.externalRef?.type === "slack") {
+    return <SlackThreadContext environmentId={environmentId} itemId={item.id} />;
+  }
   const [primary] = item.threadIds;
   if (primary === undefined) return null;
   return (

@@ -48,6 +48,8 @@ import * as PermissionHiding from "./permissions/PermissionHiding.ts";
 import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
 import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as SlackConnection from "./comms/slack/SlackConnection.ts";
+import * as SlackReplies from "./comms/slack/SlackReplies.ts";
+import * as IntakeAgents from "./comms/IntakeAgents.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import packageJson from "../package.json" with { type: "json" };
 import { withRootRequestSpans, withUntracedRequests } from "./http.ts";
@@ -811,10 +813,16 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.provide(ItemThreadReactor.layer),
     Layer.provideMerge(PermissionPolicy.layer.pipe(Layer.provide(Scheduler.layer))),
     Layer.provideMerge(PermissionReview.layer),
+    // Slack replies triage into Items and can start tasks through the launcher below.
+    Layer.provideMerge(
+      SlackReplies.layer.pipe(
+        Layer.provideMerge(SlackConnection.layer),
+        Layer.provide(IntakeAgents.layer),
+      ),
+    ),
     Layer.provideMerge(ItemTaskLauncher.layer),
   ),
   DelegatedTaskAnalytics.layer,
-  SlackConnection.layer,
   Layer.effectDiscard(
     Effect.gen(function* () {
       const service = yield* PullRequestSyncReactor.PullRequestSyncReactor;

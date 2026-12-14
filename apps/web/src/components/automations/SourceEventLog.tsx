@@ -21,12 +21,23 @@ function useReasonLabels(): Record<string, string> {
     own_message: gt`Your own message`,
     not_watched: gt`Channel not watched`,
     duplicate: gt`Already received`,
+    drafted: gt`Reply drafted`,
+    task: gt`Task started`,
+    triage_failed: gt`Triage failed`,
+    fyi: gt`FYI`,
+    drop: gt`Not for you`,
   };
 }
 
 /** A source's recent messages: each taken in or dropped, with the reason. */
 export function SourceEventLog(props: { events: ReadonlyArray<SourceEvent> }) {
   const reasons = useReasonLabels();
+  // Triage drops read `fyi: <why>`; the why is the model's own words.
+  const reasonLabel = (reason: string) => {
+    const [code = reason, why] = reason.split(/: (.*)/s);
+    const label = reasons[code] ?? code;
+    return why === undefined ? label : `${label} · ${why}`;
+  };
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
 
   if (props.events.length === 0) {
@@ -57,7 +68,7 @@ export function SourceEventLog(props: { events: ReadonlyArray<SourceEvent> }) {
             </span>
           </div>
           <div className="flex min-w-0 gap-2 text-xs text-muted-foreground">
-            <span className="shrink-0">{reasons[event.reason] ?? event.reason}</span>
+            <span className="shrink-0">{reasonLabel(event.reason)}</span>
             {event.preview.length === 0 ? null : <span className="truncate">{event.preview}</span>}
           </div>
         </li>

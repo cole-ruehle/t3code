@@ -348,6 +348,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
       create: unused,
       transition: unused,
       linkedTo: unused,
+      note: unused,
       editDraft: unused,
     }),
     Effect.provideService(PresenceService.PresenceService, {

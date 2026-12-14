@@ -169,6 +169,7 @@ import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
 import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
 import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as SlackConnection from "./comms/slack/SlackConnection.ts";
+import * as SlackReplies from "./comms/slack/SlackReplies.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2128,6 +2129,7 @@ export const layerWsRpc = (
       const permissionPolicy = yield* PermissionPolicy.PermissionPolicy;
       const permissionReview = yield* PermissionReview.PermissionReview;
       const slack = yield* SlackConnection.SlackConnection;
+      const slackReplies = yield* SlackReplies.SlackReplies;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3293,6 +3295,10 @@ export const layerWsRpc = (
             case "setPermissionRules":
             case "rerunBlocked":
               return permissionPolicy.act(id, action);
+            case "send":
+            case "undoSend":
+            case "redraft":
+              return slackReplies.act(id, action);
             default:
               return items.transition(id, action, "user");
           }
@@ -3307,6 +3313,7 @@ export const layerWsRpc = (
         [WS_METHODS.slackDisconnect]: (_input) => slack.disconnect,
         [WS_METHODS.slackSetWatch]: (input) => slack.setWatch(input.channels),
         [WS_METHODS.slackSampleEvent]: (_input) => slack.sampleEvent,
+        [WS_METHODS.slackThreadContext]: (input) => slackReplies.threadContext(input.itemId),
         [WS_METHODS.presenceSubscribe]: (_input) => presence.changes,
         [WS_METHODS.presencePing]: (_input) => presence.ping,
         [WS_METHODS.presenceSet]: (input) => presence.set(input.away),

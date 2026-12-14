@@ -1,4 +1,4 @@
-import { SourceEvent } from "@t3tools/contracts";
+import { SourceCounts, SourceEvent, type SourceEventsSnapshot } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -19,10 +19,10 @@ export class SourceEventLog extends Context.Service<
   SourceEventLog,
   {
     readonly record: (entry: SourceEventEntry) => Effect.Effect<void>;
-    /** The newest events for a source, then again after each burst of new ones. */
+    /** The newest events for a source and its last day's counts, then again after each burst. */
     readonly recent: (
       source: string,
-    ) => Stream.Stream<ReadonlyArray<SourceEvent>, SqlError.SqlError | Schema.SchemaError>;
+    ) => Stream.Stream<SourceEventsSnapshot, SqlError.SqlError | Schema.SchemaError>;
   }
 >()("t3/comms/SourceEventLog") {}
 
@@ -46,6 +46,25 @@ const make = Effect.gen(function* () {
       SELECT id, source, ref, decision, reason, title, context, preview, at
       FROM source_events WHERE source = ${source} ORDER BY id DESC LIMIT ${RECENT_LIMIT}
     `,
+  });
+
+  // Intake logs `drafted` and `task` when it makes an Item; every drop counts, filtered or triaged.
+  const readCounts = SqlSchema.findAll({
+    Request: Schema.Struct({ source: Schema.String, since: Schema.String }),
+    Result: SourceCounts,
+    execute: ({ source, since }) => sql`
+      SELECT
+        COUNT(*) FILTER (WHERE decision = 'accepted' AND reason = 'drafted') AS drafted,
+        COUNT(*) FILTER (WHERE decision = 'accepted' AND reason = 'task') AS tasks,
+        COUNT(*) FILTER (WHERE decision = 'dropped') AS dropped
+      FROM source_events WHERE source = ${source} AND at >= ${since}
+    `,
+  });
+
+  const snapshot = Effect.fn("SourceEventLog.snapshot")(function* (source: string) {
+    const since = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 1 }));
+    const [events, counts] = yield* Effect.all([readRecent(source), readCounts({ source, since })]);
+    return { events, last24h: counts[0] ?? { drafted: 0, tasks: 0, dropped: 0 } };
   });
 
   const record = Effect.fn("SourceEventLog.record")(
@@ -72,7 +91,7 @@ const make = Effect.gen(function* () {
     recent: (source) =>
       SubscriptionRef.changes(version).pipe(
         Stream.debounce(Duration.millis(300)),
-        Stream.mapEffect(() => readRecent(source)),
+        Stream.mapEffect(() => snapshot(source)),
       ),
   });
 });

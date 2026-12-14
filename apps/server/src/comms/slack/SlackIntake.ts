@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -55,7 +56,8 @@ export class SlackIntake extends Context.Service<
     readonly catchUp: (session: SlackSession) => Effect.Effect<void, SlackError>;
     readonly watchChannels: Effect.Effect<ReadonlyArray<string>>;
     readonly setWatchChannels: (channels: ReadonlyArray<string>) => Effect.Effect<void, SlackError>;
-    readonly signals: Stream.Stream<SlackIntakeSignal>;
+    /** Signals from now on, until the scope closes. */
+    readonly subscribe: Effect.Effect<Stream.Stream<SlackIntakeSignal>, never, Scope.Scope>;
   }
 >()("t3/comms/slack/SlackIntake") {}
 
@@ -242,7 +244,7 @@ const make = Effect.gen(function* () {
     catchUp,
     watchChannels: Ref.get(watch).pipe(Effect.map((channels) => [...channels])),
     setWatchChannels,
-    signals: Stream.fromPubSub(signals),
+    subscribe: PubSub.subscribe(signals).pipe(Effect.map(Stream.fromSubscription)),
   });
 });
 

@@ -56,6 +56,14 @@ export const ItemExternalRef = Schema.Union([
     ts: Schema.String,
     threadTs: Schema.optional(Schema.String),
     permalink: Schema.optional(Schema.String),
+    /** My reply, while it can still be undone and after. */
+    sent: Schema.optional(
+      Schema.Struct({
+        ts: Schema.String,
+        at: IsoDateTime,
+        permalink: Schema.optional(Schema.String),
+      }),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("email"),
@@ -128,6 +136,8 @@ export const ItemEvent = Schema.Struct({
   fromStatus: Schema.NullOr(ItemStatus),
   toStatus: ItemStatus,
   at: IsoDateTime,
+  /** What a model was asked and answered, for steps like triage and drafting. */
+  detail: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type ItemEvent = typeof ItemEvent.Type;
 
@@ -191,6 +201,15 @@ export const ItemAction = Schema.Union([
   }),
   /** Tells each thread a permission review lists that its newly allowed requests may run. */
   Schema.Struct({ type: Schema.Literal("rerunBlocked") }),
+  /** Posts a reply Item's draft as me; never automatic. */
+  Schema.Struct({ type: Schema.Literal("send") }),
+  /** Deletes the sent reply within `ITEM_UNDO_SEND_MS` and brings the draft back. */
+  Schema.Struct({ type: Schema.Literal("undoSend") }),
+  /** Regenerates the draft in place, following a one-line instruction. */
+  Schema.Struct({
+    type: Schema.Literal("redraft"),
+    instruction: Schema.String.check(Schema.isMaxLength(500)),
+  }),
 ]);
 export type ItemAction = typeof ItemAction.Type;
 
@@ -206,11 +225,19 @@ export type ItemPermissionAction = Extract<
   { readonly type: "alwaysAllow" | "setPermissionRules" | "rerunBlocked" }
 >;
 
+/** Actions that reach the source a reply Item answers. */
+export type ItemReplyAction = Extract<
+  ItemAction,
+  { readonly type: "send" | "undoSend" | "redraft" }
+>;
+
+export const ITEM_UNDO_SEND_MS = 30_000;
+
 /** Client actions that move status, plus the ones only producers (triage, run outcomes) take. */
 export type ItemTransition =
   | Exclude<
       ItemAction["type"],
-      "editDraft" | ItemThreadAction["type"] | ItemPermissionAction["type"]
+      "editDraft" | "redraft" | ItemThreadAction["type"] | ItemPermissionAction["type"]
     >
   | "start"
   | "drop"
@@ -229,6 +256,8 @@ export const ITEM_TRANSITIONS: Record<ItemTransition, Partial<Record<ItemStatus,
   unsnooze: { snoozed: "needs_you" },
   dismiss: { needs_you: "dismissed" },
   restore: { dismissed: "needs_you", dropped: "needs_you" },
+  send: { needs_you: "done" },
+  undoSend: { done: "needs_you" },
 };
 
 export const ItemActInput = Schema.Struct({ id: ItemId, action: ItemAction });

@@ -22,6 +22,10 @@ const EVENT_LABELS: Record<string, string | Msg> = {
   dismiss: msg({ context: "item timeline" })`Dismissed`,
   restore: msg({ context: "item timeline" })`Restored`,
   editDraft: msg({ context: "item timeline" })`Draft edited`,
+  triage: msg({ context: "item timeline, a model sorted the message" })`Triaged`,
+  draft: msg({ context: "item timeline, a model wrote the draft" })`Drafted`,
+  send: msg({ context: "item timeline" })`Sent`,
+  undoSend: msg({ context: "item timeline" })`Send undone`,
 };
 
 // Each debounced save is an event; a run of them reads as one edit.
@@ -56,7 +60,16 @@ export function ItemTimeline(props: {
               aria-hidden
               className="size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-border"
             />
-            <span className="min-w-0 flex-1 truncate">{eventLabel(event.action)}</span>
+            {event.detail ? (
+              <details className="min-w-0 flex-1">
+                <summary className="cursor-pointer truncate">{eventLabel(event.action)}</summary>
+                <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap">
+                  {event.detail}
+                </pre>
+              </details>
+            ) : (
+              <span className="min-w-0 flex-1 truncate">{eventLabel(event.action)}</span>
+            )}
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
               {formatRelativeTimeLabel(event.at, now, resolve)}
             </span>

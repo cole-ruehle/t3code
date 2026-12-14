@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, SlackConnectionStatus, SourceEvent } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  SlackConnectionStatus,
+  SourceEventsSnapshot,
+} from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT } from "gt-react";
 import { XIcon } from "lucide-react";
@@ -16,7 +20,10 @@ import { SlackConnectWizard } from "./SlackConnectWizard";
 import { SourceEventLog } from "./SourceEventLog";
 
 const NO_INPUT = {};
-const noEvents: ReadonlyArray<SourceEvent> = [];
+const noEvents: SourceEventsSnapshot = {
+  events: [],
+  last24h: { drafted: 0, tasks: 0, dropped: 0 },
+};
 
 function SocketBadge(props: { socket: SlackConnectionStatus["socket"] }) {
   switch (props.socket) {
@@ -111,7 +118,7 @@ export function SlackSourceCard(props: { environmentId: EnvironmentId }) {
     useAtomValue(slackEnvironment.status({ environmentId, input: NO_INPUT })),
     () => null,
   );
-  const events = AsyncResult.getOrElse(
+  const { events, last24h } = AsyncResult.getOrElse(
     useAtomValue(slackEnvironment.events({ environmentId, input: NO_INPUT })),
     () => noEvents,
   );
@@ -120,6 +127,7 @@ export function SlackSourceCard(props: { environmentId: EnvironmentId }) {
   const disconnect = useAtomCommand(slackEnvironment.disconnect);
   const sampleEvent = useAtomCommand(slackEnvironment.sampleEvent);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const gt = useGT();
   const connected = status !== null && status.mode !== null;
 
   return (
@@ -181,6 +189,9 @@ export function SlackSourceCard(props: { environmentId: EnvironmentId }) {
               )}
             </dd>
           </dl>
+          <p className="text-sm text-muted-foreground">
+            {gt`Last 24 hours: ${{ drafted: last24h.drafted }} drafted · ${{ tasks: last24h.tasks }} tasks · ${{ dropped: last24h.dropped }} dropped`}
+          </p>
           {status.detail === null ? null : (
             <p className="text-sm text-destructive-foreground">{status.detail}</p>
           )}

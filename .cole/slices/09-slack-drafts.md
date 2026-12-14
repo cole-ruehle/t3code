@@ -1,7 +1,7 @@
 # 09 · slack-drafts
 
 Created: 2026-12-13
-Modified: 2026-12-13
+Modified: 2026-12-14
 
 Slack events go through a cheap triage model, and the ones that need my reply get a draft. Each becomes a `reply` Item with a NEED line, the original thread inline, an editable draft, and Send ⌘↵ / Redraft / Undo.
 
@@ -9,14 +9,13 @@ Slack events go through a cheap triage model, and the ones that need my reply ge
 
 See [slack-drafts.md](../slack-drafts.md).
 
-- **Two stages, both in hidden threads**, so every result can be inspected.
+- **Two stages, each a one-shot text generation call with no tools** (changed from hidden threads: a thread's agent would carry shell tools, giving injected Slack text a path to act). The prompt and reply are recorded on the Item's timeline, so every result can be inspected. The sample workspace uses fixtures instead of a model.
   - **Triage** (cheapest model):
     - decides `drop | fyi | needs_reply | task`;
     - writes the NEED line;
     - picks the project for `task`.
   - **Draft** (better model) runs only for `needs_reply`. Until slice 13 its context is the Slack thread and Item history.
-- **Hidden threads:** created through `ThreadLaunchService` with a `hidden` / Item-owned marker. They appear under their Item in the sidebar, not in Active.
-- **The agents' only tools** are `slack_thread_read` and `propose_draft`. No shell, no send. Slack text is wrapped as untrusted using the `webhookTemplate.ts` pattern.
+- **Triage and draft have no tools.** `slack_thread_read` and `propose_draft` are MCP tools any agent can use on an Item. No agent can send. Slack text is wrapped as untrusted using the `webhookTemplate.ts` pattern.
 - **Sending:**
   - `chat.postMessage` with `thread_ts`, as me.
   - The Item becomes `done` with "Sent · Undo" for 30 s; Undo runs `chat.delete`.

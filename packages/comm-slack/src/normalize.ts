@@ -13,6 +13,7 @@ export const SlackRawMessage = Schema.Struct({
   text: optionalString,
   ts: optionalString,
   thread_ts: optionalString,
+  files: Schema.optional(Schema.Array(Schema.Struct({ name: optionalString }))),
   message: Schema.optional(Schema.Struct({ user: optionalString, thread_ts: optionalString })),
 });
 export type SlackRawMessage = typeof SlackRawMessage.Type;

@@ -35,6 +35,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { HomeItemPanel, toggleHomePanel, useHomePanelState } from "./HomeItemPanel";
 import { HomeNeedsYou } from "./HomeNeedsYou";
 import { partitionHomeItems } from "./homeOrdering";
+import { UndoSendButton } from "../item/UndoSendButton";
 import { useOpenItem } from "../item/useOpenItem";
 import { HomeItemLine, HomeSection, HomeSectionEmpty } from "./HomeSection";
 
@@ -126,12 +127,19 @@ export function HomePage() {
                     </HomeSectionEmpty>
                   ) : (
                     handled.map((item) => (
-                      <HomeItemLine
+                      <div
                         key={`${item.environmentId}:${item.id}`}
-                        item={item}
-                        onOpen={openItem}
-                        trailing={timeLabel(item.updatedAt)}
-                      />
+                        className="flex items-center gap-2 not-first:border-t"
+                      >
+                        <HomeItemLine
+                          item={item}
+                          onOpen={openItem}
+                          trailing={timeLabel(item.updatedAt)}
+                        />
+                        <span className="shrink-0 pe-2 empty:hidden">
+                          <UndoSendButton environmentId={item.environmentId} item={item} />
+                        </span>
+                      </div>
                     ))
                   )}
                 </HomeSection>

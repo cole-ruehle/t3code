@@ -513,7 +513,9 @@ import {
   SlackError,
   SlackManifest,
   SlackSetWatchInput,
-  SourceEvent,
+  SlackThreadContext,
+  SlackThreadContextInput,
+  SourceEventsSnapshot,
 } from "./slack.ts";
 import {
   PresencePingInput,
@@ -743,6 +745,7 @@ export const WS_METHODS = {
   slackDisconnect: "slack.disconnect",
   slackSetWatch: "slack.setWatch",
   slackSampleEvent: "slack.sampleEvent",
+  slackThreadContext: "slack.threadContext",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2729,7 +2732,7 @@ const WsSlackManifestRpc = Rpc.make(WS_METHODS.slackManifest, {
 
 const WsSlackEventsRpc = Rpc.make(WS_METHODS.slackEvents, {
   payload: SlackEmptyInput,
-  success: Schema.Array(SourceEvent),
+  success: SourceEventsSnapshot,
   error: SlackRpcError,
   stream: true,
 });
@@ -2753,6 +2756,12 @@ const WsSlackSetWatchRpc = Rpc.make(WS_METHODS.slackSetWatch, {
 const WsSlackSampleEventRpc = Rpc.make(WS_METHODS.slackSampleEvent, {
   payload: SlackEmptyInput,
   error: SlackRpcError,
+});
+
+const WsSlackThreadContextRpc = Rpc.make(WS_METHODS.slackThreadContext, {
+  payload: SlackThreadContextInput,
+  success: SlackThreadContext,
+  error: Schema.Union([SlackError, ItemError, EnvironmentAuthorizationError]),
 });
 
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
@@ -2979,6 +2988,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSlackDisconnectRpc,
   WsSlackSetWatchRpc,
   WsSlackSampleEventRpc,
+  WsSlackThreadContextRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

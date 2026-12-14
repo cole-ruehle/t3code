@@ -141,6 +141,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.slackDisconnect]: "slack",
   [WS_METHODS.slackSetWatch]: "slack",
   [WS_METHODS.slackSampleEvent]: "slack",
+  [WS_METHODS.slackThreadContext]: "slack",
   [WS_METHODS.presenceSubscribe]: "presence",
   [WS_METHODS.presencePing]: "presence",
   [WS_METHODS.presenceSet]: "presence",

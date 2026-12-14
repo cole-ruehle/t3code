@@ -38,6 +38,14 @@ export interface SlackTransport {
   readonly replies: (channel: string, threadTs: string) => Api<ReadonlyArray<SlackRawMessage>>;
   /** Messages mentioning me after `oldest`, each with its channel and kind filled in. */
   readonly searchMentions: (userId: string, oldest: string) => Api<ReadonlyArray<SlackRawMessage>>;
+  /** Posts as me; in the thread when `threadTs` is set. */
+  readonly sendMessage: (input: {
+    readonly channel: string;
+    readonly text: string;
+    readonly threadTs: string | undefined;
+  }) => Api<{ readonly ts: string }>;
+  readonly deleteMessage: (channel: string, ts: string) => Api<void>;
+  readonly permalink: (channel: string, ts: string) => Api<string>;
   /** Socket Mode until interrupted. */
   readonly runSocket: (handle: SlackSocketHandler) => Effect.Effect<never>;
 }
@@ -81,6 +89,9 @@ const ConversationsPage = Schema.Struct({
   ),
 });
 const Messages = Schema.Struct({ messages: Schema.Array(SlackRawMessage) });
+const Posted = Schema.Struct({ ts: Schema.String });
+const Permalink = Schema.Struct({ permalink: Schema.String });
+const Ok = Schema.Struct({});
 const SearchResult = Schema.Struct({
   messages: Schema.Struct({
     matches: Schema.Array(
@@ -196,6 +207,13 @@ export const createSlackTransport = Effect.fn("createSlackTransport")(function* 
               thread_ts: threadTsFromPermalink(match.permalink),
             })),
         ),
+      ),
+    sendMessage: ({ channel, text, threadTs }) =>
+      call("chat.postMessage", { channel, text, thread_ts: threadTs }, Posted),
+    deleteMessage: (channel, ts) => call("chat.delete", { channel, ts }, Ok).pipe(Effect.asVoid),
+    permalink: (channel, ts) =>
+      call("chat.getPermalink", { channel, message_ts: ts }, Permalink).pipe(
+        Effect.map((result) => result.permalink),
       ),
     runSocket: (handle) => withClient(runSocketMode(tokens.appToken, handle)),
   };

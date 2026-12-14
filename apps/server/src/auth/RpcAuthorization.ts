@@ -151,6 +151,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.slackStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.slackManifest]: AuthOrchestrationReadScope,
   [WS_METHODS.slackEvents]: AuthOrchestrationReadScope,
+  [WS_METHODS.slackThreadContext]: AuthOrchestrationReadScope,
   [WS_METHODS.presenceSubscribe]: AuthOrchestrationReadScope,
   // Like client activity reports: any client that reads threads shows the person is here.
   [WS_METHODS.presencePing]: AuthOrchestrationReadScope,

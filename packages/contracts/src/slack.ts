@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ItemId } from "./items.ts";
 
 export const SlackSocketState = Schema.Literals(["disconnected", "connecting", "connected"]);
 export type SlackSocketState = typeof SlackSocketState.Type;
@@ -70,6 +71,43 @@ export const SourceEvent = Schema.Struct({
   at: IsoDateTime,
 });
 export type SourceEvent = typeof SourceEvent.Type;
+
+/** The last 24 hours of a source: replies drafted, tasks started, and messages dropped. */
+export const SourceCounts = Schema.Struct({
+  drafted: Schema.Int,
+  tasks: Schema.Int,
+  dropped: Schema.Int,
+});
+export type SourceCounts = typeof SourceCounts.Type;
+
+export const SourceEventsSnapshot = Schema.Struct({
+  events: Schema.Array(SourceEvent),
+  last24h: SourceCounts,
+});
+export type SourceEventsSnapshot = typeof SourceEventsSnapshot.Type;
+
+export const SlackThreadContextInput = Schema.Struct({ itemId: ItemId });
+export type SlackThreadContextInput = typeof SlackThreadContextInput.Type;
+
+export const SlackThreadMessage = Schema.Struct({
+  ts: Schema.String,
+  author: Schema.String,
+  at: IsoDateTime,
+  /** Mentions are resolved to names. */
+  text: Schema.String,
+  files: Schema.Array(Schema.String),
+  mine: Schema.Boolean,
+});
+export type SlackThreadMessage = typeof SlackThreadMessage.Type;
+
+/** A Slack Item's conversation as Slack has it now: the parent, then its replies. */
+export const SlackThreadContext = Schema.Struct({
+  /** `#infra`, or null for a DM. */
+  where: Schema.NullOr(Schema.String),
+  permalink: Schema.NullOr(Schema.String),
+  messages: Schema.Array(SlackThreadMessage),
+});
+export type SlackThreadContext = typeof SlackThreadContext.Type;
 
 export class SlackError extends Schema.TaggedError<SlackError>()("SlackError", {
   reason: Schema.Literals(["invalid-token", "not-connected", "failed"]),

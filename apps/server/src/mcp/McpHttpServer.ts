@@ -114,6 +114,8 @@ import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
+import * as CommsHandlers from "./toolkits/comms/handlers.ts";
+import { CommsToolkit } from "./toolkits/comms/tools.ts";
 import * as ItemsHandlers from "./toolkits/items/handlers.ts";
 import { ItemsToolkit } from "./toolkits/items/tools.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
@@ -1625,6 +1627,8 @@ const layerIssuesToolkit = toolkitRegistration(IssuesToolkit, IssuesHandlers.lay
 
 const layerItemsToolkit = toolkitRegistration(ItemsToolkit, ItemsHandlers.layer);
 
+const layerCommsToolkit = toolkitRegistration(CommsToolkit, CommsHandlers.layer);
+
 const layerDeviceStandardToolkitRegistration = toolkitRegistration(
   DeviceStandardToolkit,
   DeviceHandlers.layerStandard,
@@ -1685,6 +1689,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   layerItemsToolkit,
+  layerCommsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,

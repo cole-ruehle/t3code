@@ -16,6 +16,7 @@ import { workItemEnvironment } from "~/state/workItems";
 import { resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuTrigger } from "../ui/menu";
+import { UndoSendButton } from "./UndoSendButton";
 
 /** The actions the lifecycle allows from the Item's status, nothing else. */
 export function ItemActions(props: {
@@ -36,6 +37,7 @@ export function ItemActions(props: {
     });
 
   const buttons = [
+    <UndoSendButton key="undoSend" environmentId={props.environmentId} item={props.item} />,
     props.item.flag === "failed" && props.item.status === "needs_you" && (
       <Button key="retry" size="sm" onClick={() => run({ type: "retry" })}>
         <T context="verb, run a failed task again">Retry</T>
@@ -95,19 +97,19 @@ export function ItemActions(props: {
         <T context="verb, bring back a dismissed Item">Restore</T>
       </Button>
     ),
-    allowed("reopen") && (
-      <Button key="reopen" size="sm" variant="outline" onClick={() => run({ type: "reopen" })}>
-        <T context="verb">Reopen</T>
-      </Button>
-    ),
-  ].filter(Boolean);
-
-  if (buttons.length === 0) return null;
+    // A sent reply comes back through Undo, not Reopen.
+    allowed("reopen") &&
+      !(props.item.externalRef?.type === "slack" && props.item.externalRef.sent) && (
+        <Button key="reopen" size="sm" variant="outline" onClick={() => run({ type: "reopen" })}>
+          <T context="verb">Reopen</T>
+        </Button>
+      ),
+  ];
   return (
     <fieldset
       disabled={props.disabled}
       aria-label={gt`Item actions`}
-      className="flex flex-wrap gap-1.5"
+      className="flex flex-wrap gap-1.5 empty:hidden"
     >
       {buttons}
     </fieldset>

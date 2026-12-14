@@ -16,7 +16,7 @@ import {
   type SlackConnectInput,
   type SlackConnectionStatus,
   type SlackManifest,
-  type SourceEvent,
+  type SourceEventsSnapshot,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -43,7 +43,9 @@ export class SlackConnection extends Context.Service<
     /** The current status, then each change. */
     readonly status: Stream.Stream<SlackConnectionStatus>;
     readonly manifest: Effect.Effect<SlackManifest>;
-    readonly events: Stream.Stream<ReadonlyArray<SourceEvent>, SlackError>;
+    readonly events: Stream.Stream<SourceEventsSnapshot, SlackError>;
+    /** The workspace connected now, if any. */
+    readonly session: Effect.Effect<SlackIntake.SlackSession | null>;
     /** Vets both tokens with Slack, stores them, and opens the socket. */
     readonly connect: (
       input: SlackConnectInput,
@@ -251,6 +253,7 @@ const make = Effect.gen(function* () {
     status: SubscriptionRef.changes(status),
     manifest: Effect.sync(() => slackManifestLinks()),
     events: log.recent("slack").pipe(Stream.mapError(failed("The events log could not be read."))),
+    session: Ref.get(session),
     connect,
     disconnect,
     setWatch: Effect.fn("SlackConnection.setWatch")(function* (channels: ReadonlyArray<string>) {

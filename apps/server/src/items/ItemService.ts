@@ -17,6 +17,7 @@ import {
   type ItemSummary,
   type ItemError,
   type ItemPermissionAction,
+  type ItemReplyAction,
   type ItemThreadAction,
   type Item,
   IsoDateTime,
@@ -39,9 +40,14 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import { nextItemStatus } from "./itemLifecycle.ts";
 
 export type ItemTransitionInput =
-  | Exclude<ItemAction, { readonly type: "editDraft" } | ItemThreadAction | ItemPermissionAction>
+  | Exclude<
+      ItemAction,
+      { readonly type: "editDraft" } | ItemThreadAction | ItemPermissionAction | ItemReplyAction
+    >
   | { readonly type: "start" | "drop" | "resume" }
-  | { readonly type: "needs_you"; readonly need?: string; readonly flag?: ItemFlag };
+  | { readonly type: "needs_you"; readonly need?: string; readonly flag?: ItemFlag }
+  | { readonly type: "send"; readonly outcome: string; readonly externalRef: ItemExternalRef }
+  | { readonly type: "undoSend"; readonly externalRef: ItemExternalRef };
 
 const TITLE_LIMIT = 80;
 
@@ -73,6 +79,13 @@ export class ItemService extends Context.Service<
     ) => Effect.Effect<Item, ItemError>;
     /** Every Item linked to the thread, its own task and the decisions it raised. */
     readonly linkedTo: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Item>, ItemError>;
+    /** Adds a timeline entry, such as a model's prompt and reply, without changing status. */
+    readonly note: (
+      id: ItemId,
+      action: string,
+      detail: string,
+      actor: ItemActor,
+    ) => Effect.Effect<void, ItemError>;
     /** Replaces the draft text without changing status; each save is a new revision. */
     readonly editDraft: (
       id: ItemId,
@@ -144,7 +157,8 @@ const make = Effect.gen(function* () {
     Request: ItemId,
     Result: ItemEvent,
     execute: (id) => sql`
-      SELECT action, actor, from_status AS "fromStatus", to_status AS "toStatus", created_at AS "at"
+      SELECT action, actor, from_status AS "fromStatus", to_status AS "toStatus", created_at AS "at",
+        detail
       FROM item_events WHERE item_id = ${id} ORDER BY id
     `,
   });
@@ -185,9 +199,11 @@ const make = Effect.gen(function* () {
     readonly from: ItemStatus | null;
     readonly to: ItemStatus;
     readonly at: string;
+    readonly detail?: string;
   }) => sql`
-    INSERT INTO item_events (item_id, action, actor, from_status, to_status, created_at)
-    VALUES (${event.id}, ${event.action}, ${event.actor}, ${event.from}, ${event.to}, ${event.at})
+    INSERT INTO item_events (item_id, action, actor, from_status, to_status, created_at, detail)
+    VALUES (${event.id}, ${event.action}, ${event.actor}, ${event.from}, ${event.to}, ${event.at},
+      ${event.detail ?? null})
   `;
 
   const publishCurrent = (id: ItemId) =>
@@ -272,7 +288,14 @@ const make = Effect.gen(function* () {
           const now = yield* nowIso;
           const snoozedUntil =
             action.type === "snooze" ? DateTime.formatIso(DateTime.makeUnsafe(action.until)) : null;
-          const outcome = action.type === "complete" ? (action.outcome ?? null) : null;
+          const outcome =
+            action.type === "complete" || action.type === "send" ? (action.outcome ?? null) : null;
+          const externalRef =
+            action.type === "send" || action.type === "undoSend"
+              ? yield* encodeExternalRef(action.externalRef).pipe(
+                  Effect.mapError(storageError("update")),
+                )
+              : null;
           const flag =
             action.type === "needs_you"
               ? (action.flag ?? null)
@@ -290,7 +313,8 @@ const make = Effect.gen(function* () {
               UPDATE items SET
                 status = ${to},
                 snoozed_until = ${snoozedUntil},
-                outcome = COALESCE(${outcome}, outcome),
+                outcome = ${action.type === "undoSend" ? null : sql`COALESCE(${outcome}, outcome)`},
+                external_ref_json = COALESCE(${externalRef}, external_ref_json),
                 flag = ${flag},
                 need = ${need},
                 updated_at = ${now}
@@ -306,6 +330,21 @@ const make = Effect.gen(function* () {
 
   const linkedTo: ItemService["Service"]["linkedTo"] = (threadId) =>
     linkedRows(threadId).pipe(Effect.mapError(storageError("read")));
+
+  const note: ItemService["Service"]["note"] = Effect.fn("ItemService.note")(
+    function* (id, action, detail, actor) {
+      const current = yield* requireItem(id);
+      yield* insertEvent({
+        id,
+        action,
+        actor,
+        from: current.status,
+        to: current.status,
+        at: yield* nowIso,
+        detail,
+      }).pipe(Effect.mapError(storageError("update")));
+    },
+  );
 
   const editDraft: ItemService["Service"]["editDraft"] = Effect.fn("ItemService.editDraft")(
     function* (id, text, actor) {
@@ -348,7 +387,7 @@ const make = Effect.gen(function* () {
   });
   yield* scheduler.register("item-snooze-wake", wakeSnoozed());
 
-  return ItemService.of({ subscribe, list, get, create, transition, linkedTo, editDraft });
+  return ItemService.of({ subscribe, list, get, create, transition, linkedTo, note, editDraft });
 });
 
 export const layer = Layer.effect(ItemService, make);

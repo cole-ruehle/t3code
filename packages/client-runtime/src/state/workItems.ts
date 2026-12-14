@@ -63,6 +63,13 @@ export function createWorkItemEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId, input }) =>
         itemChanged(JSON.stringify([environmentId, input.id])),
     }),
+    /** A Slack Item's conversation, read live from Slack; sending or undoing changes it. */
+    slackThread: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:items:slack-thread",
+      tag: WS_METHODS.slackThreadContext,
+      refreshTrigger: ({ environmentId, input }) =>
+        itemChanged(JSON.stringify([environmentId, input.itemId])),
+    }),
     createItem: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:items:create",
       tag: WS_METHODS.itemsCreate,
