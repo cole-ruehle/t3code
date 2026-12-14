@@ -507,6 +507,15 @@ import {
   PermissionStorageError,
 } from "./permissions.ts";
 import {
+  SlackConnectInput,
+  SlackConnectionStatus,
+  SlackEmptyInput,
+  SlackError,
+  SlackManifest,
+  SlackSetWatchInput,
+  SourceEvent,
+} from "./slack.ts";
+import {
   PresencePingInput,
   PresenceSetInput,
   PresenceState,
@@ -726,6 +735,14 @@ export const WS_METHODS = {
   permissionsSubscribeRules: "permissions.subscribeRules",
   permissionsSetRules: "permissions.setRules",
   permissionsReview: "permissions.review",
+
+  slackStatus: "slack.status",
+  slackManifest: "slack.manifest",
+  slackEvents: "slack.events",
+  slackConnect: "slack.connect",
+  slackDisconnect: "slack.disconnect",
+  slackSetWatch: "slack.setWatch",
+  slackSampleEvent: "slack.sampleEvent",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2695,6 +2712,49 @@ const WsPermissionsReviewRpc = Rpc.make(WS_METHODS.permissionsReview, {
   error: PermissionRpcError,
 });
 
+const SlackRpcError = Schema.Union([SlackError, EnvironmentAuthorizationError]);
+
+const WsSlackStatusRpc = Rpc.make(WS_METHODS.slackStatus, {
+  payload: SlackEmptyInput,
+  success: SlackConnectionStatus,
+  error: SlackRpcError,
+  stream: true,
+});
+
+const WsSlackManifestRpc = Rpc.make(WS_METHODS.slackManifest, {
+  payload: SlackEmptyInput,
+  success: SlackManifest,
+  error: SlackRpcError,
+});
+
+const WsSlackEventsRpc = Rpc.make(WS_METHODS.slackEvents, {
+  payload: SlackEmptyInput,
+  success: Schema.Array(SourceEvent),
+  error: SlackRpcError,
+  stream: true,
+});
+
+const WsSlackConnectRpc = Rpc.make(WS_METHODS.slackConnect, {
+  payload: SlackConnectInput,
+  success: SlackConnectionStatus,
+  error: SlackRpcError,
+});
+
+const WsSlackDisconnectRpc = Rpc.make(WS_METHODS.slackDisconnect, {
+  payload: SlackEmptyInput,
+  error: SlackRpcError,
+});
+
+const WsSlackSetWatchRpc = Rpc.make(WS_METHODS.slackSetWatch, {
+  payload: SlackSetWatchInput,
+  error: SlackRpcError,
+});
+
+const WsSlackSampleEventRpc = Rpc.make(WS_METHODS.slackSampleEvent, {
+  payload: SlackEmptyInput,
+  error: SlackRpcError,
+});
+
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
   payload: PresenceSubscribeInput,
   success: PresenceState,
@@ -2912,6 +2972,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsPermissionsSubscribeRulesRpc,
   WsPermissionsSetRulesRpc,
   WsPermissionsReviewRpc,
+  WsSlackStatusRpc,
+  WsSlackManifestRpc,
+  WsSlackEventsRpc,
+  WsSlackConnectRpc,
+  WsSlackDisconnectRpc,
+  WsSlackSetWatchRpc,
+  WsSlackSampleEventRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

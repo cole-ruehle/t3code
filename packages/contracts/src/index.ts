@@ -72,6 +72,7 @@ export * from "./scheduledTask.ts";
 export * from "./items.ts";
 export * from "./permissions.ts";
 export * from "./presence.ts";
+export * from "./slack.ts";
 export * from "./milestones.ts";
 export * from "./workflow.ts";
 export * from "./worktreeMcp.ts";

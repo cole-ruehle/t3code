@@ -1,4 +1,5 @@
 import { T, useGT } from "gt-react";
+import { useState, type ReactNode } from "react";
 
 import { isElectron } from "~/env";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
@@ -8,11 +9,33 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadc
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { PermissionRulesTable } from "./PermissionRulesTable";
+import { SlackSourceCard } from "./SlackSourceCard";
 
-/** What agents may do on their own here. Rules only for now; sources and schedules join later. */
+type AutomationsTab = "sources" | "rules";
+
+function Tab(props: { selected: boolean; onSelect: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={props.selected}
+      onClick={props.onSelect}
+      className={
+        props.selected
+          ? "-mb-px border-b-2 border-foreground px-2 pb-2 text-sm font-medium"
+          : "-mb-px border-b-2 border-transparent px-2 pb-2 text-sm text-muted-foreground hover:text-foreground"
+      }
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/** Where work comes from and what agents may do on their own; schedules join later. */
 export function AutomationsPage() {
   const gt = useGT();
   const environmentId = usePrimaryEnvironmentId();
+  const [tab, setTab] = useState<AutomationsTab>("sources");
 
   return (
     <SidebarInset
@@ -32,15 +55,18 @@ export function AutomationsPage() {
       <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
         <WorkspacePageContainer className="gap-5">
           <div role="tablist" aria-label={gt`Automations sections`} className="flex gap-1 border-b">
-            <span
-              role="tab"
-              aria-selected
-              className="-mb-px border-b-2 border-foreground px-2 pb-2 text-sm font-medium"
-            >
+            <Tab selected={tab === "sources"} onSelect={() => setTab("sources")}>
+              <T context="tab: where automations take work in from, such as Slack">Sources</T>
+            </Tab>
+            <Tab selected={tab === "rules"} onSelect={() => setTab("rules")}>
               <T context="tab: automation rules">Rules</T>
-            </span>
+            </Tab>
           </div>
-          {environmentId === null ? null : <PermissionRulesTable environmentId={environmentId} />}
+          {environmentId === null ? null : tab === "sources" ? (
+            <SlackSourceCard environmentId={environmentId} />
+          ) : (
+            <PermissionRulesTable environmentId={environmentId} />
+          )}
         </WorkspacePageContainer>
       </div>
     </SidebarInset>

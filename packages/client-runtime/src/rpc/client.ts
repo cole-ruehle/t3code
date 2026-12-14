@@ -75,6 +75,8 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.itemsSubscribe
   | typeof WS_METHODS.presenceSubscribe
   | typeof WS_METHODS.permissionsSubscribeRules
+  | typeof WS_METHODS.slackStatus
+  | typeof WS_METHODS.slackEvents
   | typeof WS_METHODS.workflowsSubscribe
   | typeof WS_METHODS.workflowsCounts
   | typeof WS_METHODS.serverGetStorageCleanupReport

@@ -185,6 +185,7 @@ import * as PresenceService from "./presence/PresenceService.ts";
 import * as ItemTaskLauncher from "./items/ItemTaskLauncher.ts";
 import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
 import * as PermissionReview from "./permissions/PermissionReview.ts";
+import * as SlackConnection from "./comms/slack/SlackConnection.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -1687,6 +1688,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ItemTaskLauncher.ItemTaskLauncher)({}),
   Layer.mock(PermissionPolicy.PermissionPolicy)({}),
   Layer.mock(PermissionReview.PermissionReview)({}),
+  Layer.mock(SlackConnection.SlackConnection)({}),
   Workflows.layerDisabled,
   Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
   Layer.mock(SecretRequests.SecretRequests)({}),
