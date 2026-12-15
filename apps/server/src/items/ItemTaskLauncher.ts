@@ -12,6 +12,7 @@ import {
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2Run,
   type ProjectId,
+  type RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -65,6 +66,13 @@ export class ItemTaskLauncher extends Context.Service<
   ItemTaskLauncher,
   {
     readonly launch: (input: ItemTaskInput) => Effect.Effect<Item, ItemError>;
+    /** The model and runtime mode a task in this project starts with. */
+    readonly defaults: (
+      projectId: ProjectId,
+    ) => Effect.Effect<
+      { readonly modelSelection: ModelSelection; readonly runtimeMode: RuntimeMode },
+      ItemError
+    >;
     readonly act: (id: ItemId, action: ItemThreadAction) => Effect.Effect<Item, ItemError>;
     /**
      * Takes over a task's failed run when it can carry on unattended: a transient provider error
@@ -123,6 +131,16 @@ const make = Effect.gen(function* () {
     }
     return { instanceId: provider.instanceId, model: model.slug } satisfies ModelSelection;
   });
+
+  const defaults: ItemTaskLauncher["Service"]["defaults"] = Effect.fn("ItemTaskLauncher.defaults")(
+    function* (projectId) {
+      const settings = yield* projectDefaults(projectId);
+      return {
+        modelSelection: settings.defaultModelSelection ?? (yield* firstReadyModel),
+        runtimeMode: settings.defaultRuntimeMode,
+      };
+    },
+  );
 
   const launch: ItemTaskLauncher["Service"]["launch"] = Effect.fn("ItemTaskLauncher.launch")(
     function* (input) {
@@ -281,7 +299,7 @@ const make = Effect.gen(function* () {
     },
   );
 
-  return ItemTaskLauncher.of({ launch, act, recover });
+  return ItemTaskLauncher.of({ launch, defaults, act, recover });
 });
 
 export const layer = Layer.effect(ItemTaskLauncher, make);

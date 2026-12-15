@@ -88,6 +88,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.itemsAct]: AuthOrchestrationOperateScope,
   [WS_METHODS.presenceSet]: AuthOrchestrationOperateScope,
   [WS_METHODS.permissionsSetRules]: AuthOrchestrationOperateScope,
+  [WS_METHODS.libraryAct]: AuthOrchestrationOperateScope,
+  [WS_METHODS.librarySetUpGardener]: AuthOrchestrationOperateScope,
   [WS_METHODS.slackConnect]: AuthSettingsWriteScope,
   [WS_METHODS.slackDisconnect]: AuthSettingsWriteScope,
   [WS_METHODS.slackSetWatch]: AuthSettingsWriteScope,

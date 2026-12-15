@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -45,6 +46,7 @@ export const layerLibrary = (directory: string, embedder: Embedder.Embedder["Ser
       Layer.mergeAll(
         Layer.succeed(Embedder.Embedder, embedder),
         SecureRandom.layerWebCrypto,
+        Digest.layerWebCrypto,
         NodeServices.layer,
       ),
     ),

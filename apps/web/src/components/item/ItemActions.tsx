@@ -43,12 +43,14 @@ export function ItemActions(props: {
         <T context="verb, run a failed task again">Retry</T>
       </Button>
     ),
-    // An agent's open request is answered in the decision body, not closed by hand.
-    allowed("complete") && props.item.externalRef?.type !== "runtime_request" && (
-      <Button key="complete" size="sm" onClick={() => run({ type: "complete" })}>
-        <T context="verb, mark an Item finished">Mark done</T>
-      </Button>
-    ),
+    // An agent's open request or a prune is answered in its body, not closed by hand.
+    allowed("complete") &&
+      props.item.externalRef?.type !== "runtime_request" &&
+      props.item.externalRef?.type !== "prune" && (
+        <Button key="complete" size="sm" onClick={() => run({ type: "complete" })}>
+          <T context="verb, mark an Item finished">Mark done</T>
+        </Button>
+      ),
     allowed("snooze") && (
       <Menu
         key="snooze"

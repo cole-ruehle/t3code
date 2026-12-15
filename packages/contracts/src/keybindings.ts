@@ -90,6 +90,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "usage.open",
   "home.open",
   "automations.open",
+  "library.open",
   "items.next",
   "items.prev",
   "theme.select",

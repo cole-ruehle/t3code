@@ -1,8 +1,11 @@
 import {
   LibraryCaptureError,
   LibraryForgetInput,
+  LibraryHealth,
   LibraryMemory,
   LibraryMemoryNotFoundError,
+  LibraryMerge,
+  LibraryMergeInput,
   LibraryReference,
   LibraryReferenceAddInput,
   LibraryReferenceNotFoundError,
@@ -81,6 +84,27 @@ const LibraryStatsTool = Tool.make("library_stats", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
 
+const LibraryHealthTool = Tool.make("library_health", {
+  ...shared,
+  description:
+    "Candidates for tending the library: entries never used or unused for 90 days, stale sources (changed files, threads with new replies), low-confidence memories, near-duplicate groups by meaning, and recent merges that can still be undone. Contradictions are not detected; compare entries yourself.",
+  success: LibraryHealth,
+})
+  .annotate(Tool.Title, "Library health")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
+
+const LibraryMergeTool = Tool.make("library_merge", {
+  ...shared,
+  description:
+    "Merge memories that say the same thing into one. The others are removed and can be restored from the Library page for 30 days.",
+  parameters: LibraryMergeInput,
+  success: LibraryMerge,
+})
+  .annotate(Tool.Title, "Merge memories")
+  .annotate(Tool.Destructive, false);
+
 const ReferenceAddTool = Tool.make("reference_add", {
   ...shared,
   description:
@@ -110,4 +134,6 @@ export const LibraryToolkit = Toolkit.make(
   MemoryWriteTool,
   MemoryForgetTool,
   LibraryStatsTool,
+  LibraryHealthTool,
+  LibraryMergeTool,
 );

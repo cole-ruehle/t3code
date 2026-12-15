@@ -19,12 +19,22 @@ const callerThreadIds = McpInvocationContext.McpInvocationContext.pipe(
 );
 
 export const layer = McpToolAccess.toLayer(ItemsToolkit, {
-  item_create: McpToolAccess.writesWithCapability(({ title, need, kind }) =>
+  item_create: McpToolAccess.writesWithCapability(({ title, need, kind, prune }) =>
     Effect.gen(function* () {
       const items = yield* ItemService.ItemService;
       const threadIds = yield* callerThreadIds;
       return yield* items.create(
-        { kind: kind ?? "task", source: "agent", title, need, threadIds },
+        prune === undefined
+          ? { kind: kind ?? "task", source: "agent", title, need, threadIds }
+          : {
+              kind: "decision",
+              source: "agent",
+              status: "needs_you",
+              title,
+              need,
+              threadIds,
+              externalRef: { type: "prune", entries: prune },
+            },
         "agent",
       );
     }).pipe(storageUnavailable),

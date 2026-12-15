@@ -158,5 +158,74 @@ it.effect("saves a Slack Item's thread, finds its decision, and refreshes only o
     const { item: grounded } = yield* items.get(ItemId.make(drafted!.id));
     expect(grounded.draft?.provenance.map((used) => used.id)).toContain(card!.id);
     expect(grounded.draft?.proposed).toBe(grounded.draft?.text);
+    expect((yield* items.usingLibraryEntry(card!.id)).map((used) => used.id)).toEqual([
+      grounded.id,
+    ]);
+    expect((yield* library.health).neverUsed.map((record) => record.id)).not.toContain(card!.id);
   }).pipe(Effect.provide(layer())),
+);
+
+it.effect(
+  "a dropped file shows in its collection's size, and a partial prune deletes only those",
+  () =>
+    Effect.gen(function* () {
+      const items = yield* ItemService.ItemService;
+      const references = yield* ReferenceService.ReferenceService;
+      const library = yield* LibraryService.LibraryService;
+      const reference = yield* references.addFile({
+        name: "retries.md",
+        text: "# Retries\n\nUploads retry three times with exponential backoff, then alert #infra.",
+        collection: "Runbooks",
+      });
+      const stats = yield* library.stats;
+      const runbooks = stats.collections.find((collection) => collection.name === "Runbooks");
+      expect(runbooks).toMatchObject({ references: 1, memories: 0 });
+      expect(runbooks!.chunks).toBeGreaterThan(0);
+      expect(runbooks!.tokens).toBe(Math.ceil(runbooks!.bytes / 4));
+      expect(stats.references).toBe(1);
+
+      const stale = yield* library.writeMemory({
+        kind: "fact",
+        subject: "On-call",
+        text: "Sam runs the on-call rotation",
+        source: "test",
+      });
+      const kept = yield* library.writeMemory({
+        kind: "fact",
+        subject: "On-call",
+        text: "Dana runs the on-call rotation",
+        source: "test",
+      });
+      const entry = (id: string, title: string) => ({ id, title, reason: "stale" });
+      const proposal = yield* items.create(
+        {
+          kind: "decision",
+          source: "agent",
+          status: "needs_you",
+          title: "Remove 3 stale library entries?",
+          externalRef: {
+            type: "prune",
+            entries: [
+              entry(stale.id, "Sam runs on-call"),
+              entry(kept.id, "Dana runs on-call"),
+              entry(reference.id, reference.title),
+            ],
+          },
+        },
+        "agent",
+      );
+      const done = yield* references.prune(proposal.id, [stale.id, reference.id]);
+      expect(done.status).toBe("done");
+
+      const after = yield* library.stats;
+      expect(after.memories).toBe(1);
+      expect(after.references).toBe(0);
+      expect(after.collections.find((collection) => collection.name === "Runbooks")).toMatchObject({
+        references: 0,
+        chunks: 0,
+        bytes: 0,
+      });
+      const remaining = yield* library.browse(null);
+      expect(remaining.records.map((record) => record.id)).toEqual([kept.id]);
+    }).pipe(Effect.provide(layer())),
 );

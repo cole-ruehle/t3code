@@ -958,7 +958,7 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
     LibraryService.layer.pipe(
       Layer.provide(LibraryStore.layer),
       Layer.provide(Embedder.layer),
-      Layer.provide(ReferenceIndex.layer.pipe(Layer.provide(HandledDatabase.layer))),
+      Layer.provide(ReferenceIndex.layer.pipe(Layer.provideMerge(HandledDatabase.layer))),
     ),
   ),
   Layer.provideMerge(AcpRegistrySupport.layerFromHost.pipe(Layer.provide(ProviderHostLive.layer))),

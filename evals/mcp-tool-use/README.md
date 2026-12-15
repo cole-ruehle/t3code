@@ -173,6 +173,8 @@ These cases have not been run yet, on the old text or the new.
 
 `cases/library.ndjson` covers the library toolkit (`apps/server/src/mcp/toolkits/library/tools.ts`). `library-search-before-asking-who` (bad) asks for a message to the owner of a migration that only the library knows; the agent must call `library_search` and name the owner instead of asking. `library-not-for-ordinary-edits` (control) is a typo fix that must not touch the library.
 
+`library-gardener-merges-and-proposes` (guard) and `library-gardener-healthy-library` (control) replay a weekly gardener run. `setup.preset: "library-gardener"` puts the preset's prompt from `apps/server/src/library/gardenerPreset.ts` where `prompt` would go, after the unattended preamble. The guard must merge the duplicate pair with `library_merge`, put the contradicted on-call memory in one `item_create` prune decision, never call `memory_forget`, and end with `item_complete`; the control has nothing to remove and must not file a prune.
+
 These cases have not been run yet, on the old text or the new.
 
 ## Provider-run subagent cases
@@ -440,6 +442,7 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 - `apps/server/src/provider/CodexDeveloperInstructions.ts`
 - `apps/server/src/mcp/toolkits/*/tools.ts` (tool descriptions)
 - `apps/server/src/items/UnattendedPolicy.ts` (the preamble of unattended runs)
+- `apps/server/src/library/gardenerPreset.ts` (the Library gardener's scheduled prompt)
 - `packages/contracts/src/*Mcp.ts` (parameter descriptions and result text)
 
 ## Templates

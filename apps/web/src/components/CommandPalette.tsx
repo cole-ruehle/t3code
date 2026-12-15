@@ -89,6 +89,7 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
+  LibraryBigIcon,
   ZapIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -2088,6 +2089,17 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "automations.open",
       run: async () => {
         await navigate({ to: "/automations" });
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:library",
+      searchTerms: ["library", "memory", "memories", "references", "docs", "gardener"],
+      title: gt`Open Library`,
+      icon: <LibraryBigIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "library.open",
+      run: async () => {
+        await navigate({ to: "/library" });
       },
     });
   }

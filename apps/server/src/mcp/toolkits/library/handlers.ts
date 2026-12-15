@@ -11,9 +11,17 @@ const storageUnavailable = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 export const layer = McpToolAccess.toLayer(LibraryToolkit, {
   library_search: McpToolAccess.reads((input) =>
-    Effect.flatMap(LibraryService.LibraryService, (library) => library.search(input)).pipe(
-      storageUnavailable,
-    ),
+    Effect.flatMap(LibraryService.LibraryService, (library) =>
+      library
+        .search(input)
+        .pipe(
+          Effect.tap((result) =>
+            library.markUsed(
+              result.hits.map((hit) => (hit.type === "memory" ? hit.memory.id : hit.reference.id)),
+            ),
+          ),
+        ),
+    ).pipe(storageUnavailable),
   ),
   reference_add: McpToolAccess.writesWithCapability((input) =>
     Effect.flatMap(ReferenceService.ReferenceService, (references) => references.add(input)).pipe(
@@ -38,6 +46,16 @@ export const layer = McpToolAccess.toLayer(LibraryToolkit, {
   ),
   library_stats: McpToolAccess.reads(() =>
     Effect.flatMap(LibraryService.LibraryService, (library) => library.stats).pipe(
+      storageUnavailable,
+    ),
+  ),
+  library_health: McpToolAccess.reads(() =>
+    Effect.flatMap(LibraryService.LibraryService, (library) => library.health).pipe(
+      storageUnavailable,
+    ),
+  ),
+  library_merge: McpToolAccess.writesWithCapability(({ ids }) =>
+    Effect.flatMap(LibraryService.LibraryService, (library) => library.merge(ids)).pipe(
       storageUnavailable,
     ),
   ),

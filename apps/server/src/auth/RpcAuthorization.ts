@@ -158,6 +158,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.emailInviteContext]: AuthOrchestrationReadScope,
   [WS_METHODS.librarySearch]: AuthOrchestrationReadScope,
   [WS_METHODS.libraryStats]: AuthOrchestrationReadScope,
+  [WS_METHODS.libraryHealth]: AuthOrchestrationReadScope,
+  [WS_METHODS.libraryBrowse]: AuthOrchestrationReadScope,
+  [WS_METHODS.libraryUsedBy]: AuthOrchestrationReadScope,
   [WS_METHODS.presenceSubscribe]: AuthOrchestrationReadScope,
   // Like client activity reports: any client that reads threads shows the person is here.
   [WS_METHODS.presencePing]: AuthOrchestrationReadScope,

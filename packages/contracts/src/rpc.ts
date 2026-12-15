@@ -529,11 +529,20 @@ import {
   EmailThreadContextInput,
 } from "./email.ts";
 import {
+  LibraryActInput,
+  LibraryBrowseInput,
+  LibraryBrowseResult,
   LibraryError,
+  LibraryHealth,
+  LibraryHealthInput,
   LibrarySearchInput,
   LibrarySearchResult,
+  LibrarySetUpGardenerInput,
+  LibrarySetUpGardenerResult,
   LibraryStats,
   LibraryStatsInput,
+  LibraryUsedByInput,
+  LibraryUsedByResult,
 } from "./library.ts";
 import {
   PresencePingInput,
@@ -776,6 +785,11 @@ export const WS_METHODS = {
 
   librarySearch: "library.search",
   libraryStats: "library.stats",
+  libraryHealth: "library.health",
+  libraryBrowse: "library.browse",
+  libraryUsedBy: "library.usedBy",
+  libraryAct: "library.act",
+  librarySetUpGardener: "library.setUpGardener",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2858,6 +2872,36 @@ const WsLibraryStatsRpc = Rpc.make(WS_METHODS.libraryStats, {
   error: LibraryRpcError,
 });
 
+const WsLibraryHealthRpc = Rpc.make(WS_METHODS.libraryHealth, {
+  payload: LibraryHealthInput,
+  success: LibraryHealth,
+  error: LibraryRpcError,
+});
+
+const WsLibraryBrowseRpc = Rpc.make(WS_METHODS.libraryBrowse, {
+  payload: LibraryBrowseInput,
+  success: LibraryBrowseResult,
+  error: LibraryRpcError,
+});
+
+const WsLibraryUsedByRpc = Rpc.make(WS_METHODS.libraryUsedBy, {
+  payload: LibraryUsedByInput,
+  success: LibraryUsedByResult,
+  error: ItemRpcError,
+});
+
+const WsLibraryActRpc = Rpc.make(WS_METHODS.libraryAct, {
+  payload: LibraryActInput,
+  success: Schema.Struct({}),
+  error: LibraryRpcError,
+});
+
+const WsLibrarySetUpGardenerRpc = Rpc.make(WS_METHODS.librarySetUpGardener, {
+  payload: LibrarySetUpGardenerInput,
+  success: LibrarySetUpGardenerResult,
+  error: Schema.Union([ScheduledTaskError, ItemError, EnvironmentAuthorizationError]),
+});
+
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
   payload: PresenceSubscribeInput,
   success: PresenceState,
@@ -3093,6 +3137,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsEmailInviteContextRpc,
   WsLibrarySearchRpc,
   WsLibraryStatsRpc,
+  WsLibraryHealthRpc,
+  WsLibraryBrowseRpc,
+  WsLibraryUsedByRpc,
+  WsLibraryActRpc,
+  WsLibrarySetUpGardenerRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

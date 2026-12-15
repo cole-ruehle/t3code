@@ -31,6 +31,22 @@ export type LibraryEntry = Omit<LibraryMemory, "kind"> & {
 
 export type MemoryVector = { readonly memory: LibraryEntry; readonly vector: Float32Array };
 
+/** One stored line, measured: what stats and chunk counts are built from. */
+export type LibraryLine = {
+  readonly id: string;
+  readonly kind: LibraryEntry["kind"];
+  readonly collection: string | null;
+  readonly source: string;
+  readonly bytes: number;
+};
+
+/** Memories, or each reference's gist line, which stands for the reference. */
+export type ListFilter = {
+  readonly kind: "memory" | "gist";
+  readonly collection?: string | null;
+  readonly ids?: ReadonlyArray<string>;
+};
+
 export type LibraryCounts = {
   readonly memories: number;
   readonly byKind: Record<LibraryMemoryKind, number>;
@@ -71,6 +87,22 @@ export class LibraryStore extends Context.Service<
       k: number,
     ) => Effect.Effect<ReadonlyArray<LibraryEntry>, LibraryStorageError>;
     readonly counts: (model: string) => Effect.Effect<LibraryCounts, LibraryStorageError>;
+    readonly census: Effect.Effect<ReadonlyArray<LibraryLine>, LibraryStorageError>;
+    readonly list: (
+      filter: ListFilter,
+    ) => Effect.Effect<ReadonlyArray<LibraryEntry>, LibraryStorageError>;
+    /** Entries matching `filter` that carry a vector from `model`. */
+    readonly vectors: (
+      model: string,
+      filter: ListFilter,
+    ) => Effect.Effect<ReadonlyArray<MemoryVector>, LibraryStorageError>;
+    /** Moves memories by id, references by id, or a whole collection by name. */
+    readonly setCollection: (
+      target:
+        | { readonly ids: ReadonlyArray<string>; readonly referenceIds: ReadonlyArray<string> }
+        | { readonly collection: string },
+      collection: string,
+    ) => Effect.Effect<void, LibraryStorageError>;
     /** Merges small write fragments and drops old versions. */
     readonly compact: Effect.Effect<void, LibraryStorageError>;
   }
@@ -154,6 +186,18 @@ const filterSql = (filters: LibrarySearchFilters) => {
   if (Option.isSome(since)) parts.push(`createdAt > ${quote(DateTime.formatIso(since.value))}`);
   return parts;
 };
+
+const inList = (column: string, values: ReadonlyArray<string>) =>
+  values.length === 0 ? "false" : `${column} IN (${values.map(quote).join(", ")})`;
+
+const listSql = (filter: ListFilter) =>
+  [
+    filter.kind === "memory" ? "kind != 'reference'" : "kind = 'reference' AND id LIKE '%#gist#0'",
+    ...(filter.collection === undefined ? [] : [`collection = ${quote(filter.collection ?? "")}`]),
+    ...(filter.ids === undefined ? [] : [inList("id", filter.ids)]),
+  ].join(" AND ");
+
+const encoder = new TextEncoder();
 
 const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimensions: number) {
   const fs = yield* FileSystem.FileSystem;
@@ -282,8 +326,9 @@ const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimens
     if (!(yield* fs.exists(directory))) return 0;
     let bytes = 0;
     for (const entry of yield* fs.readDirectory(directory, { recursive: true })) {
-      const info = yield* fs.stat(path.join(directory, entry));
-      if (info.type === "File") bytes += Number(info.size);
+      // LanceDB replaces version files while it writes, so one can vanish mid-walk.
+      const info = yield* fs.stat(path.join(directory, entry)).pipe(Effect.option);
+      if (info._tag === "Some" && info.value.type === "File") bytes += Number(info.value.size);
     }
     return bytes;
   }).pipe(Effect.mapError((cause) => new LibraryStorageError({ operation: "measure", cause })));
@@ -310,6 +355,49 @@ const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimens
       Effect.withSpan("LibraryStore.counts"),
     );
 
+  const census: LibraryStore["Service"]["census"] = use("read", async (t) => {
+    const rows = (await t
+      .query()
+      .select(["id", "kind", "collection", "source", "text", "subject"])
+      .toArray()) as Row[];
+    return rows.map((row) => ({
+      id: row.id,
+      kind: row.kind as LibraryEntry["kind"],
+      collection: row.collection === "" ? null : row.collection,
+      source: row.source,
+      bytes: encoder.encode(row.text).length + encoder.encode(row.subject).length,
+    }));
+  }).pipe(Effect.withSpan("LibraryStore.census"));
+
+  const list: LibraryStore["Service"]["list"] = (filter) =>
+    use("read", async (t) => {
+      const rows = await t.query().where(listSql(filter)).toArray();
+      return (rows as Row[]).map(fromRow);
+    }).pipe(Effect.withSpan("LibraryStore.list"));
+
+  const vectors: LibraryStore["Service"]["vectors"] = (model, filter) =>
+    use("read", async (t) => {
+      const rows = await t
+        .query()
+        .where(`${listSql(filter)} AND model = ${quote(model)}`)
+        .toArray();
+      return (rows as Row[]).map((row) => ({
+        memory: fromRow(row),
+        vector: Float32Array.from(row.vector as unknown as Iterable<number>),
+      }));
+    }).pipe(Effect.withSpan("LibraryStore.vectors"));
+
+  const setCollection: LibraryStore["Service"]["setCollection"] = (target, collection) =>
+    use("write to", (t) =>
+      t.update({
+        where:
+          "collection" in target
+            ? `collection = ${quote(target.collection)}`
+            : `${inList("id", target.ids)} OR (kind = 'reference' AND ${inList("source", target.referenceIds)})`,
+        values: { collection },
+      }),
+    ).pipe(Effect.asVoid, Effect.withSpan("LibraryStore.setCollection"));
+
   const compact: LibraryStore["Service"]["compact"] = DateTime.now.pipe(
     Effect.flatMap((now) =>
       use("compact", (t) => t.optimize({ cleanupOlderThan: DateTime.toDateUtc(now) })),
@@ -327,6 +415,10 @@ const make = Effect.fn("LibraryStore.make")(function* (directory: string, dimens
     nearest,
     keyword,
     counts,
+    census,
+    list,
+    vectors,
+    setCollection,
     compact,
   });
 });

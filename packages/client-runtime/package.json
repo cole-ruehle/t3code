@@ -410,6 +410,10 @@
       "types": "./src/state/permissions.ts",
       "default": "./src/state/permissions.ts"
     },
+    "./state/library": {
+      "types": "./src/state/library.ts",
+      "default": "./src/state/library.ts"
+    },
     "./state/slack": {
       "types": "./src/state/slack.ts",
       "default": "./src/state/slack.ts"

@@ -1,4 +1,5 @@
 import type { ItemProvenance } from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { BookOpenIcon, ExternalLinkIcon, LightbulbIcon } from "lucide-react";
 
@@ -28,6 +29,13 @@ export function ProvenanceChips({ used }: { used: ReadonlyArray<ItemProvenance> 
           <div className="flex flex-col gap-1.5 text-sm">
             <span className="font-medium">{entry.title}</span>
             <p className="whitespace-pre-wrap break-words text-muted-foreground">{entry.detail}</p>
+            <Link
+              to="/library"
+              search={{ q: entry.title, entry: entry.id }}
+              className="text-xs text-primary hover:underline"
+            >
+              <T context="open a memory or reference on the Library page">Show in Library</T>
+            </Link>
             {entry.link === null ? null : (
               <a
                 href={entry.link}

@@ -1,6 +1,7 @@
 import type { LibrarySearchHit } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
 
 import { fakeEmbedder, layerAt, tempLibrary } from "./Library.testkit.ts";
 import * as LibraryService from "./LibraryService.ts";
@@ -91,3 +92,37 @@ it.effect("re-embeds every memory after the model changes", () => {
     );
   });
 });
+
+it.effect("health finds duplicates and unused memories, and a merge can be undone", () =>
+  Effect.gen(function* () {
+    const library = yield* LibraryService.LibraryService;
+    const write = (text: string) =>
+      library.writeMemory({ kind: "fact", subject: "Billing", text, source: "test" });
+    const used = yield* write("Priya owns the billing migration");
+    const twin = yield* write("Priya owns the billing migrations.");
+    const other = yield* write("Invoices go out on the first of the month");
+    yield* library.drain;
+    yield* library.markUsed([used.id]);
+    yield* TestClock.adjust("91 days");
+
+    const health = yield* library.health;
+    expect(health.duplicates.map((group) => group.records.map((record) => record.id))).toEqual([
+      expect.arrayContaining([used.id, twin.id]),
+    ]);
+    expect(health.neverUsed.map((record) => record.id).toSorted()).toEqual(
+      [twin.id, other.id].toSorted(),
+    );
+    expect(health.unused.map((record) => record.id)).toEqual([used.id]);
+
+    const merged = yield* library.merge([twin.id, used.id]);
+    expect(merged).toMatchObject({ keptId: used.id, mergedIds: [twin.id] });
+    expect((yield* library.stats).memories).toBe(2);
+    expect((yield* library.health).merges.map((merge) => merge.id)).toEqual([merged.id]);
+
+    yield* library.undoMerge(merged.id);
+    expect((yield* library.stats).memories).toBe(3);
+    expect((yield* library.health).merges).toEqual([]);
+    const again = yield* library.undoMerge(merged.id).pipe(Effect.flip);
+    expect(again._tag).toBe("LibraryMergeNotFoundError");
+  }).pipe(Effect.provide(layerAt(tempLibrary(), fakeEmbedder("fake-a", 64)))),
+);

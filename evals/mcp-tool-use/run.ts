@@ -72,6 +72,7 @@ import { ItemsToolkit } from "../../apps/server/src/mcp/toolkits/items/tools.ts"
 import { LibraryToolkit } from "../../apps/server/src/mcp/toolkits/library/tools.ts";
 import { CommsToolkit } from "../../apps/server/src/mcp/toolkits/comms/tools.ts";
 import { preamble as unattendedPreamble } from "../../apps/server/src/items/UnattendedPolicy.ts";
+import { GARDENER_PROMPT } from "../../apps/server/src/library/gardenerPreset.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
 import { OrchestratorToolkit } from "../../apps/server/src/mcp/toolkits/orchestrator/tools.ts";
 import { PreviewToolkit } from "../../apps/server/src/mcp/toolkits/preview/tools.ts";
@@ -414,6 +415,8 @@ export const McpToolUseCase = Schema.Struct({
     unattended: Schema.optional(
       Schema.Struct({ itemId: Schema.String, unavailable: Schema.Array(Schema.String) }),
     ),
+    /** A preset scheduled task: its prompt from source replaces `prompt`. */
+    preset: Schema.optional(Schema.Literal("library-gardener")),
   }),
   /** Empty to resume a top-level thread without side-chat context after its last tool result. */
   prompt: Schema.String,
@@ -1311,10 +1314,11 @@ export const buildMessages = (sample: Sample) => {
     if (turn.text) push(turn.role, text(turn.text));
   }
   const unattended = testCase.setup.unattended;
+  const task = testCase.setup.preset === "library-gardener" ? GARDENER_PROMPT : testCase.prompt;
   const caseText =
     unattended === undefined
-      ? testCase.prompt
-      : `${unattendedPreamble({ itemId: Contracts.ItemId.make(unattended.itemId), unavailable: unattended.unavailable })}\n\n${testCase.prompt}`;
+      ? task
+      : `${unattendedPreamble({ itemId: Contracts.ItemId.make(unattended.itemId), unavailable: unattended.unavailable })}\n\n${task}`;
   const userText =
     testCase.promptContext === undefined
       ? caseText

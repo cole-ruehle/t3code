@@ -3,6 +3,7 @@ import {
   type ItemError,
   type ItemId,
   ItemThreadError,
+  ItemTransitionError,
   LibraryCaptureError,
   type LibraryMeaning,
   type LibraryReference,
@@ -68,6 +69,17 @@ export class ReferenceService extends Context.Service<
     readonly remove: (
       id: LibraryReferenceId,
     ) => Effect.Effect<void, LibraryStorageError | LibraryReferenceNotFoundError>;
+    /** Saves a file sent by a client; the same name in a collection refreshes it. */
+    readonly addFile: (input: {
+      readonly name: string;
+      readonly text: string;
+      readonly collection: string;
+    }) => Effect.Effect<LibraryReference, ReferenceError>;
+    /** Approves a prune decision: deletes its entries, or only `ids` of them, and completes it. */
+    readonly prune: (
+      id: ItemId,
+      ids: ReadonlyArray<string> | undefined,
+    ) => Effect.Effect<Item, ItemError>;
   }
 >()("t3/library/ReferenceService") {}
 
@@ -243,10 +255,52 @@ const make = Effect.gen(function* () {
 
   const remove: ReferenceService["Service"]["remove"] = Effect.fn("ReferenceService.remove")(
     function* (id) {
-      const stored = yield* requireReference(id);
-      yield* library.dropReference(id);
-      yield* index.remove(id);
-      yield* fs.remove(stored.path, { force: true }).pipe(Effect.ignore);
+      yield* requireReference(id);
+      yield* library.remove([id]);
+    },
+  );
+
+  const addFile: ReferenceService["Service"]["addFile"] = Effect.fn("ReferenceService.addFile")(
+    function* (input) {
+      const collection = yield* index.collection(input.collection);
+      const directory = path.join(stateDir, "library", "imports", collection.id);
+      const filePath = path.join(directory, path.basename(input.name));
+      yield* fs
+        .makeDirectory(directory, { recursive: true })
+        .pipe(Effect.mapError(storageError("write to")));
+      yield* fs
+        .writeFileString(filePath, input.text)
+        .pipe(Effect.mapError(storageError("write to")));
+      return yield* add({ source: filePath, collection: collection.name });
+    },
+  );
+
+  const prune: ReferenceService["Service"]["prune"] = Effect.fn("ReferenceService.prune")(
+    function* (id, ids) {
+      const { item } = yield* items.get(id);
+      const ref = item.externalRef;
+      if (ref?.type !== "prune") {
+        return yield* new ItemThreadError({ detail: "Only a prune decision removes entries." });
+      }
+      if (item.status !== "needs_you") {
+        return yield* new ItemTransitionError({ from: item.status, action: "approve" });
+      }
+      const chosen = ref.entries.filter((entry) => ids === undefined || ids.includes(entry.id));
+      yield* library
+        .remove(chosen.map((entry) => entry.id))
+        .pipe(Effect.mapError((error) => new ItemThreadError({ detail: error.message })));
+      const kept = ref.entries.length - chosen.length;
+      return yield* items.transition(
+        id,
+        {
+          type: "complete",
+          outcome:
+            kept === 0
+              ? `Removed ${chosen.length} from the library.`
+              : `Removed ${chosen.length} from the library and kept ${kept}.`,
+        },
+        "user",
+      );
     },
   );
 
@@ -303,7 +357,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return ReferenceService.of({ add, saveItem, refresh, read, remove });
+  return ReferenceService.of({ add, saveItem, refresh, read, remove, addFile, prune });
 });
 
 export const layer = Layer.effect(ReferenceService, make);

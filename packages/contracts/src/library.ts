@@ -1,6 +1,13 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  IsoDateTime,
+  NonNegativeInt,
+  ProjectId,
+  ScheduledTaskId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
+import { ItemSummary } from "./items.ts";
 
 export const LibraryMemoryId = TrimmedNonEmptyString.pipe(Schema.brand("LibraryMemoryId"));
 export type LibraryMemoryId = typeof LibraryMemoryId.Type;
@@ -166,12 +173,30 @@ export const LibraryEmbedderState = Schema.Literals([
 ]);
 export type LibraryEmbedderState = typeof LibraryEmbedderState.Type;
 
+/** One collection's share of the library; `bytes` and `tokens` count the stored text. */
+export const LibraryCollectionStats = Schema.Struct({
+  /** Null holds memories saved without a collection. */
+  name: Schema.NullOr(Schema.String),
+  references: NonNegativeInt,
+  chunks: NonNegativeInt,
+  memories: NonNegativeInt,
+  bytes: NonNegativeInt,
+  tokens: NonNegativeInt,
+});
+export type LibraryCollectionStats = typeof LibraryCollectionStats.Type;
+
 export const LibraryStats = Schema.Struct({
   memories: NonNegativeInt,
   byKind: Schema.Record(LibraryMemoryKind, NonNegativeInt),
+  references: NonNegativeInt,
+  chunks: NonNegativeInt,
+  /** Estimated tokens of stored text. */
+  tokens: NonNegativeInt,
   /** Memories not yet embedded with the current model. */
   pendingEmbeddings: NonNegativeInt,
+  /** On disk, vectors and indexes included. */
   bytes: NonNegativeInt,
+  collections: Schema.Array(LibraryCollectionStats),
   model: Schema.Struct({
     id: Schema.String,
     dimensions: NonNegativeInt,
@@ -209,6 +234,125 @@ export const LibraryReferenceRead = Schema.Struct({
   truncated: Schema.Boolean,
 });
 export type LibraryReferenceRead = typeof LibraryReferenceRead.Type;
+
+/** A memory or a reference as the Library page and the gardener list it. */
+export const LibraryRecord = Schema.Struct({
+  id: Schema.String,
+  type: Schema.Literals(["memory", "reference"]),
+  /** A memory's kind, or the source a reference was saved from. */
+  kind: Schema.Literals([...LibraryMemoryKind.literals, ...LibraryReferenceSourceKind.literals]),
+  /** A memory's subject, or a reference's title. */
+  title: Schema.String,
+  /** A memory's text, or a reference's gist. */
+  text: Schema.String,
+  collection: Schema.NullOr(Schema.String),
+  confidence: Confidence,
+  link: Schema.NullOr(Schema.String),
+  chunks: NonNegativeInt,
+  useCount: NonNegativeInt,
+  lastUsedAt: Schema.NullOr(IsoDateTime),
+  createdAt: IsoDateTime,
+});
+export type LibraryRecord = typeof LibraryRecord.Type;
+
+export const LibraryMerge = Schema.Struct({
+  id: Schema.String,
+  keptId: Schema.String,
+  title: Schema.String,
+  mergedIds: Schema.Array(Schema.String),
+  createdAt: IsoDateTime,
+  undoUntil: IsoDateTime,
+});
+export type LibraryMerge = typeof LibraryMerge.Type;
+
+export const LibraryHealth = Schema.Struct({
+  neverUsed: Schema.Array(LibraryRecord),
+  /** Used before, but not in 90 days. */
+  unused: Schema.Array(LibraryRecord),
+  /** Files that changed since they were saved, and threads with replies since. */
+  stale: Schema.Array(LibraryRecord),
+  lowConfidence: Schema.Array(LibraryRecord),
+  /** Memories and reference gists over 0.92 cosine similarity within a collection. */
+  duplicates: Schema.Array(
+    Schema.Struct({ similarity: Schema.Number, records: Schema.Array(LibraryRecord) }),
+  ),
+  /** Merges that can still be undone. */
+  merges: Schema.Array(LibraryMerge),
+});
+export type LibraryHealth = typeof LibraryHealth.Type;
+
+export const LibraryHealthInput = Schema.Struct({});
+
+export const LibraryMergeInput = Schema.Struct({
+  ids: Schema.Array(LibraryMemoryId).check(Schema.isMinLength(2)).annotate({
+    description: "Memory ids from one duplicate group. The most used, then newest, is kept.",
+  }),
+});
+export type LibraryMergeInput = typeof LibraryMergeInput.Type;
+
+export const LibraryBrowseInput = Schema.Struct({ collection: Schema.NullOr(Schema.String) });
+export type LibraryBrowseInput = typeof LibraryBrowseInput.Type;
+
+export const LibraryBrowseResult = Schema.Struct({ records: Schema.Array(LibraryRecord) });
+export type LibraryBrowseResult = typeof LibraryBrowseResult.Type;
+
+export const LibraryUsedByInput = Schema.Struct({ id: TrimmedNonEmptyString });
+
+export const LibraryUsedByResult = Schema.Struct({ items: Schema.Array(ItemSummary) });
+export type LibraryUsedByResult = typeof LibraryUsedByResult.Type;
+
+const CollectionName = TrimmedNonEmptyString.check(Schema.isMaxLength(80));
+const RecordIds = Schema.Array(TrimmedNonEmptyString).check(Schema.isMinLength(1));
+
+/** Changes made from the Library page. Deletes are permanent. */
+export const LibraryAction = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("createCollection"), name: CollectionName }),
+  Schema.Struct({
+    type: Schema.Literal("renameCollection"),
+    from: Schema.String,
+    to: CollectionName,
+  }),
+  Schema.Struct({ type: Schema.Literal("move"), ids: RecordIds, collection: CollectionName }),
+  Schema.Struct({ type: Schema.Literal("delete"), ids: RecordIds }),
+  Schema.Struct({
+    type: Schema.Literal("editMemory"),
+    id: LibraryMemoryId,
+    text: TrimmedNonEmptyString.check(Schema.isMaxLength(2000)),
+  }),
+  /** A dropped .md or .txt file, sent whole so remote clients can add files too. */
+  Schema.Struct({
+    type: Schema.Literal("addFile"),
+    name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+    text: Schema.String.check(Schema.isMaxLength(2_000_000)),
+    collection: CollectionName,
+  }),
+  Schema.Struct({ type: Schema.Literal("merge"), ids: LibraryMergeInput.fields.ids }),
+  Schema.Struct({ type: Schema.Literal("undoMerge"), id: TrimmedNonEmptyString }),
+]);
+export type LibraryAction = typeof LibraryAction.Type;
+
+export const LibraryActInput = Schema.Struct({ action: LibraryAction });
+export type LibraryActInput = typeof LibraryActInput.Type;
+
+/** The preset scheduled task's title, which also finds it again. */
+export const LIBRARY_GARDENER_TITLE = "Library gardener";
+
+export const LibrarySetUpGardenerInput = Schema.Struct({ projectId: ProjectId });
+
+export const LibrarySetUpGardenerResult = Schema.Struct({
+  taskId: ScheduledTaskId,
+  /** False when the gardener was already set up. */
+  created: Schema.Boolean,
+});
+
+export class LibraryMergeNotFoundError extends Schema.TaggedError<LibraryMergeNotFoundError>()(
+  "LibraryMergeNotFoundError",
+  { id: Schema.String },
+) {
+  override get message(): string {
+    return `Merge ${this.id} was not found, or can no longer be undone.`;
+  }
+}
 
 export class LibraryReferenceNotFoundError extends Schema.TaggedError<LibraryReferenceNotFoundError>()(
   "LibraryReferenceNotFoundError",
@@ -261,6 +405,7 @@ export const LibraryError = Schema.Union([
   LibraryMemoryNotFoundError,
   LibraryReferenceNotFoundError,
   LibraryCaptureError,
+  LibraryMergeNotFoundError,
   LibraryStorageError,
 ]);
 export type LibraryError = typeof LibraryError.Type;

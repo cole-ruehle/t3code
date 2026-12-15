@@ -66,6 +66,15 @@ export const ItemInvite = Schema.Struct({
 });
 export type ItemInvite = typeof ItemInvite.Type;
 
+export const ItemPruneEntry = Schema.Struct({
+  id: TrimmedNonEmptyString.annotate({ description: "A memory or reference id." }),
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  reason: Schema.String.check(Schema.isMaxLength(300)).annotate({
+    description: "Why it should go, such as stale, unused, or contradicted by a newer memory.",
+  }),
+});
+export type ItemPruneEntry = typeof ItemPruneEntry.Type;
+
 export const ItemExternalRef = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("slack"),
@@ -102,6 +111,11 @@ export const ItemExternalRef = Schema.Union([
     questions: Schema.optional(Schema.Array(OrchestrationV2UserInputQuestion)),
     /** The permission rule "Always allow" writes. */
     signature: Schema.optional(PermissionSignature),
+  }),
+  /** A decision to delete library entries; approving removes the ones still checked. */
+  Schema.Struct({
+    type: Schema.Literal("prune"),
+    entries: Schema.Array(ItemPruneEntry),
   }),
 ]);
 export type ItemExternalRef = typeof ItemExternalRef.Type;
@@ -221,7 +235,11 @@ export const ItemAction = Schema.Union([
   /** Replaces the draft text; the status stays as it is. */
   Schema.Struct({ type: Schema.Literal("editDraft"), text: Schema.String }),
   /** Decision Items answer their provider request the way the thread would. */
-  Schema.Struct({ type: Schema.Literal("approve") }),
+  /** A prune decision removes only `ids` when given. */
+  Schema.Struct({
+    type: Schema.Literal("approve"),
+    ids: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  }),
   Schema.Struct({ type: Schema.Literal("deny") }),
   Schema.Struct({ type: Schema.Literal("answer"), answers: ProviderUserInputAnswers }),
   /** Sends a failed task's thread another turn. */

@@ -102,6 +102,7 @@ const make = Effect.gen(function* () {
       ? Effect.succeed([])
       : library.search({ query, k: GROUNDING_K }).pipe(
           Effect.map((result) => result.hits.map(provenanceOf)),
+          Effect.tap((used) => library.markUsed(used.map((entry) => entry.id))),
           Effect.catch((error) =>
             Effect.logWarning("draft not grounded", error).pipe(Effect.as([])),
           ),

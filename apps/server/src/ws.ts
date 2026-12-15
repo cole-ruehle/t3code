@@ -173,6 +173,7 @@ import * as SlackReplies from "./comms/slack/SlackReplies.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
+import { setUpGardener } from "./library/gardenerPreset.ts";
 import * as LibraryService from "./library/LibraryService.ts";
 import * as ReferenceService from "./library/ReferenceService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
@@ -3297,6 +3298,15 @@ export const layerWsRpc = (
             case "editDraft":
               return items.editDraft(id, action.text, "user");
             case "approve":
+              return items
+                .get(id)
+                .pipe(
+                  Effect.flatMap(({ item }) =>
+                    item.externalRef?.type === "prune"
+                      ? references.prune(id, action.ids)
+                      : itemTasks.act(id, action),
+                  ),
+                );
             case "deny":
             case "answer":
             case "retry":
@@ -3350,6 +3360,32 @@ export const layerWsRpc = (
         [WS_METHODS.emailInviteContext]: (input) => invites.context(input.itemId),
         [WS_METHODS.librarySearch]: (input) => library.search(input),
         [WS_METHODS.libraryStats]: (_input) => library.stats,
+        [WS_METHODS.libraryHealth]: (_input) => library.health,
+        [WS_METHODS.libraryBrowse]: (input) => library.browse(input.collection),
+        [WS_METHODS.libraryUsedBy]: (input) =>
+          items.usingLibraryEntry(input.id).pipe(Effect.map((found) => ({ items: found }))),
+        [WS_METHODS.libraryAct]: ({ action }) => {
+          switch (action.type) {
+            case "createCollection":
+              return library.createCollection(action.name).pipe(Effect.as({}));
+            case "renameCollection":
+              return library.renameCollection(action.from, action.to).pipe(Effect.as({}));
+            case "move":
+              return library.move(action.ids, action.collection).pipe(Effect.as({}));
+            case "delete":
+              return library.remove(action.ids).pipe(Effect.as({}));
+            case "editMemory":
+              return library.editMemory(action.id, action.text).pipe(Effect.as({}));
+            case "addFile":
+              return references.addFile(action).pipe(Effect.as({}));
+            case "merge":
+              return library.merge(action.ids).pipe(Effect.as({}));
+            case "undoMerge":
+              return library.undoMerge(action.id).pipe(Effect.as({}));
+          }
+        },
+        [WS_METHODS.librarySetUpGardener]: (input) =>
+          setUpGardener({ tasks: scheduledTasks, launcher: itemTasks }, input.projectId),
         [WS_METHODS.presenceSubscribe]: (_input) => presence.changes,
         [WS_METHODS.presencePing]: (_input) => presence.ping,
         [WS_METHODS.presenceSet]: (input) => presence.set(input.away),

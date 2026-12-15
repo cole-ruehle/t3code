@@ -4,6 +4,7 @@ import {
   ItemId,
   ItemKind,
   ItemNotFoundError,
+  ItemPruneEntry,
   ItemStatus,
   ItemSummary,
   ItemTransitionError,
@@ -42,6 +43,12 @@ const ItemCreateTool = Tool.make("item_create", {
     title: Title,
     need: Schema.optional(Need),
     kind: Schema.optional(ItemKind.annotate({ description: "Default: task." })),
+    prune: Schema.optional(
+      Schema.Array(ItemPruneEntry).annotate({
+        description:
+          "Library entries to delete if the user approves; they can uncheck some. Makes a decision Item.",
+      }),
+    ),
   }),
   success: Item,
 })

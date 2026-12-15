@@ -94,6 +94,10 @@ export class ItemService extends Context.Service<
       action: ItemTransitionInput,
       actor: ItemActor,
     ) => Effect.Effect<Item, ItemError>;
+    /** Items whose draft was written with this memory or reference, newest first. */
+    readonly usingLibraryEntry: (
+      libraryId: string,
+    ) => Effect.Effect<ReadonlyArray<ItemSummary>, ItemError>;
     /** Every Item linked to the thread, its own task and the decisions it raised. */
     readonly linkedTo: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Item>, ItemError>;
     /** Adds a timeline entry, such as a model's prompt and reply, without changing status. */
@@ -202,6 +206,25 @@ const make = Effect.gen(function* () {
       ORDER BY updated_at DESC LIMIT ${limit}
     `,
   });
+
+  const provenanceRows = SqlSchema.findAll({
+    Request: Schema.String,
+    Result: ItemRow,
+    execute: (libraryId) => sql`
+      ${selectItems}
+      WHERE EXISTS (
+        SELECT 1 FROM json_each(items.draft_json, '$.provenance') AS used
+        WHERE json_extract(used.value, '$.id') = ${libraryId}
+      )
+      ORDER BY updated_at DESC LIMIT 50
+    `,
+  });
+
+  const usingLibraryEntry: ItemService["Service"]["usingLibraryEntry"] = (libraryId) =>
+    provenanceRows(libraryId).pipe(
+      Effect.map((rows) => rows.map(toSummary)),
+      Effect.mapError(storageError("list")),
+    );
 
   const requireItem = (id: ItemId) =>
     findItem(id).pipe(
@@ -419,7 +442,17 @@ const make = Effect.gen(function* () {
   });
   yield* scheduler.register("item-snooze-wake", wakeSnoozed());
 
-  return ItemService.of({ subscribe, list, get, create, transition, linkedTo, note, editDraft });
+  return ItemService.of({
+    subscribe,
+    list,
+    get,
+    create,
+    transition,
+    usingLibraryEntry,
+    linkedTo,
+    note,
+    editDraft,
+  });
 });
 
 export const layer = Layer.effect(ItemService, make);

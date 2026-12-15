@@ -3,6 +3,7 @@ import {
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
   SettingsIcon,
+  LibraryBigIcon,
   ZapIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -267,6 +268,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     closeMobileSidebar();
     void navigate({ to: "/automations" });
   };
+  const handleLibraryClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/library" });
+  };
   const handleSettingsClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/settings" });
@@ -332,6 +337,15 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               icon={<ZapIcon />}
               label={gt`Automations`}
               onClick={handleAutomationsClick}
+            />
+          ) : null}
+          {automationsEnabled ? (
+            <SidebarUtilityItem
+              icon={<LibraryBigIcon />}
+              label={gt({
+                context: "sidebar link to what agents remember and saved docs",
+              })`Library`}
+              onClick={handleLibraryClick}
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (

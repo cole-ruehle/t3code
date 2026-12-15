@@ -41,6 +41,19 @@ export class ReferenceIndex extends Context.Service<
     readonly getMany: (
       ids: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<StoredReference>, LibraryStorageError>;
+    /** Every reference, or those in the named collection. */
+    readonly list: (
+      collection?: string,
+    ) => Effect.Effect<ReadonlyArray<StoredReference>, LibraryStorageError>;
+    readonly collections: Effect.Effect<ReadonlyArray<string>, LibraryStorageError>;
+    readonly renameCollection: (
+      from: string,
+      to: string,
+    ) => Effect.Effect<void, LibraryStorageError>;
+    readonly move: (
+      ids: ReadonlyArray<string>,
+      collectionId: string,
+    ) => Effect.Effect<void, LibraryStorageError>;
     readonly save: (reference: StoredReference) => Effect.Effect<void, LibraryStorageError>;
     readonly remove: (id: LibraryReferenceId) => Effect.Effect<boolean, LibraryStorageError>;
   }
@@ -106,6 +119,14 @@ const make = Effect.gen(function* () {
     Result: ReferenceRow,
     execute: (ids) => sql`${selectReferences} WHERE ${sql.in("r.id", ids)}`,
   });
+  const findAll = SqlSchema.findAll({
+    Request: Schema.NullOr(Schema.String),
+    Result: ReferenceRow,
+    execute: (name) =>
+      name === null
+        ? sql`${selectReferences} ORDER BY r.updated_at DESC`
+        : sql`${selectReferences} WHERE c.name = ${name} ORDER BY r.updated_at DESC`,
+  });
   const encodeRow = Schema.encodeEffect(ReferenceRow);
 
   const collection: ReferenceIndex["Service"]["collection"] = Effect.fn(
@@ -141,6 +162,29 @@ const make = Effect.gen(function* () {
       ? Effect.succeed([])
       : findMany(ids).pipe(Effect.mapError(storageError("read")));
 
+  const list: ReferenceIndex["Service"]["list"] = (collection) =>
+    findAll(collection ?? null).pipe(Effect.mapError(storageError("read")));
+
+  const collections: ReferenceIndex["Service"]["collections"] = sql<{ readonly name: string }>`
+    SELECT name FROM collections ORDER BY name
+  `.pipe(
+    Effect.map((rows) => rows.map((row) => row.name)),
+    Effect.mapError(storageError("read")),
+  );
+
+  const renameCollection: ReferenceIndex["Service"]["renameCollection"] = (from, to) =>
+    sql`UPDATE collections SET name = ${to} WHERE name = ${from}`.pipe(
+      Effect.asVoid,
+      Effect.mapError(storageError("write to")),
+    );
+
+  const move: ReferenceIndex["Service"]["move"] = (ids, collectionId) =>
+    ids.length === 0
+      ? Effect.void
+      : sql`
+          UPDATE library_references SET collection_id = ${collectionId} WHERE ${sql.in("id", ids)}
+        `.pipe(Effect.asVoid, Effect.mapError(storageError("write to")));
+
   const save: ReferenceIndex["Service"]["save"] = Effect.fn("ReferenceIndex.save")(
     function* (reference) {
       const row = yield* encodeRow(reference);
@@ -174,7 +218,18 @@ const make = Effect.gen(function* () {
     Effect.mapError(storageError("delete from")),
   );
 
-  return ReferenceIndex.of({ collection, byKey, get, getMany, save, remove });
+  return ReferenceIndex.of({
+    collection,
+    byKey,
+    get,
+    getMany,
+    list,
+    collections,
+    renameCollection,
+    move,
+    save,
+    remove,
+  });
 });
 
 export const layer = Layer.effect(ReferenceIndex, make);

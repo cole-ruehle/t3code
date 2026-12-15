@@ -71,6 +71,7 @@ const MAIN_WINDOW_COMMANDS = [
   "usage.open",
   "home.open",
   "automations.open",
+  "library.open",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
 
 /**
