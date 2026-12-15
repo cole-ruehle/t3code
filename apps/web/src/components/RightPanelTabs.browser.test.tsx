@@ -1,12 +1,19 @@
 import "~/index.css";
 
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
-import type { RightPanelSurface } from "~/rightPanelStore";
+import { useState } from "react";
+
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+  type RightPanelSurface,
+} from "~/rightPanelStore";
 import { act, render } from "../../test/render";
 import { RightPanelTabs, type RightPanelTabsProps } from "./RightPanelTabs";
 import { subscribePreviewAction } from "./preview/previewActionBus";
@@ -80,7 +87,7 @@ function panel(
     pullRequestAvailable: true,
     pullRequestsAvailable: true,
     deviceAvailable: true,
-    children: (
+    renderSurface: () => (
       <div data-testid="surface-content">
         {/* Stands in for ServerBrowserSurface, whose page canvas handles thumb buttons itself. */}
         <canvas data-testid="page-canvas" onMouseUp={(event) => event.preventDefault()} />
@@ -158,9 +165,7 @@ describe("add surface launcher", () => {
         activeSurfaceId={null}
         keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
         onAddFiles={onAddFiles}
-      >
-        {null}
-      </RightPanelTabs>,
+      />,
     );
 
     expect(await pressModT()).toBe(true);
@@ -209,9 +214,7 @@ describe("preview file tab context menu", () => {
         surfaces={[previewFile, keptFile]}
         activeSurfaceId={previewFile.id}
         onKeepFile={onKeepFile}
-      >
-        {null}
-      </RightPanelTabs>,
+      />,
     );
 
     showContextMenu.mockResolvedValueOnce("keep-open");
@@ -258,5 +261,79 @@ describe("side chat tab", () => {
     await expect.element(tooltipTitle).toBeVisible();
     expect(tooltipTitle.element().closest("button")).toBeNull();
     expect(tooltipTitle.element().getAttribute("dir")).toBe("rtl");
+  });
+});
+
+describe("split panel", () => {
+  const ref = scopeThreadRef(EnvironmentId.make("environment-local"), ThreadId.make("split"));
+
+  function MountProbe(props: { id: string; mounts: Map<string, number> }) {
+    useState(() => props.mounts.set(props.id, (props.mounts.get(props.id) ?? 0) + 1));
+    return <div data-testid={`content-${props.id}`} />;
+  }
+
+  function SplitPanel(props: { mounts: Map<string, number> }) {
+    const state = useRightPanelStore((store) =>
+      selectThreadRightPanelState(store.byThreadKey, ref),
+    );
+    return (
+      <RightPanelTabs
+        {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
+        panelRef={ref}
+        surfaces={state.surfaces}
+        activeSurfaceId={state.activeSurfaceId}
+        onActivate={(surface) => useRightPanelStore.getState().activateSurface(ref, surface.id)}
+        renderSurface={(surface) => <MountProbe id={surface.id} mounts={props.mounts} />}
+      />
+    );
+  }
+
+  it("stacks two panes with their own tabs and keeps a moved tab mounted", async () => {
+    showContextMenu.mockReset();
+    const store = useRightPanelStore.getState();
+    store.open(ref, "diff");
+    store.open(ref, "files");
+    store.moveSurfaceToPane(ref, "files", "bottom");
+    const mounts = new Map<string, number>();
+    await using screen = await render(<SplitPanel mounts={mounts} />);
+
+    const panes = () =>
+      Array.from(screen.container.querySelectorAll<HTMLElement>("[data-right-panel-pane]")).map(
+        (pane) => [
+          pane.dataset.rightPanelPane,
+          pane.firstElementChild?.getAttribute("data-testid"),
+        ],
+      );
+    expect(panes()).toEqual([
+      ["top", "content-diff"],
+      ["bottom", "content-files"],
+    ]);
+    expect(screen.container.querySelectorAll("[data-right-panel-tabbar]")).toHaveLength(2);
+    expect(screen.container.querySelector('[role="separator"]')).not.toBeNull();
+
+    showContextMenu.mockResolvedValueOnce("move-to-pane");
+    await act(async () => {
+      screen
+        .getByRole("button", { name: "Files" })
+        .element()
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    expect(showContextMenu.mock.calls[0]?.[0]).toContainEqual({
+      id: "move-to-pane",
+      label: "Move to top",
+    });
+    await vi.waitFor(() => {
+      expect(panes()).toEqual([["top", "content-files"]]);
+    });
+    expect(screen.container.querySelectorAll("[data-right-panel-tabbar]")).toHaveLength(1);
+    expect(mounts.get("files")).toBe(1);
+
+    await act(() => useRightPanelStore.getState().moveSurfaceToPane(ref, "files", "bottom"));
+    expect(panes()).toEqual([
+      ["top", "content-diff"],
+      ["bottom", "content-files"],
+    ]);
+    expect(mounts.get("files")).toBe(1);
+    useRightPanelStore.getState().removeThread(ref);
   });
 });

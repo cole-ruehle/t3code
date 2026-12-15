@@ -23541,5 +23541,11 @@
   "be26f5481fffc92e": "Drop .md or .txt files, or a folder of them, on a collection to add them.",
   "74eb6f880badacc6": "This collection is empty.",
   "e921f17b138957ee": "Library: Open",
-  "ad1e29665224eb5d": "Library"
+  "ad1e29665224eb5d": "Library",
+  "b7216d8a54b3381d": "Move panel tab to bottom",
+  "2e3475d884d7ce16": "Move panel tab to top",
+  "9d72616168a15185": "Move to bottom",
+  "c91ec63c9409a518": "Move to top",
+  "f932bce9e13d1a1a": "Resize panes",
+  "f88251e05e22c8aa": "Right Panel: Move Tab to Other Pane"
 }

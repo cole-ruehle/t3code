@@ -22247,5 +22247,11 @@
   "be26f5481fffc92e": "Drop .md or .txt files, or a folder of them, on a collection to add them.",
   "74eb6f880badacc6": "This collection is empty.",
   "e921f17b138957ee": "Library: Open",
-  "ad1e29665224eb5d": "Library"
+  "ad1e29665224eb5d": "Library",
+  "b7216d8a54b3381d": "将面板标签页移到下方",
+  "2e3475d884d7ce16": "将面板标签页移到上方",
+  "9d72616168a15185": "移到下方",
+  "c91ec63c9409a518": "移到上方",
+  "f932bce9e13d1a1a": "调整窗格大小",
+  "f88251e05e22c8aa": "右侧面板：将标签页移到另一个窗格"
 }

@@ -170,7 +170,7 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 }
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
-const RIGHT_PANEL_STORAGE_VERSION = 17;
+const RIGHT_PANEL_STORAGE_VERSION = 18;
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),
@@ -198,10 +198,25 @@ const isPullRequestsPanelKey = (threadKey: string) =>
   threadKey.endsWith(":issues-panel") ||
   threadKey.endsWith(":workflows-panel");
 
+/**
+ * Two panes stacked top and bottom. `activeSurfaceId` stays the focused tab, in either pane;
+ * each pane also remembers its own shown tab. Tabs not listed for the bottom are in the top.
+ */
+export interface RightPanelSplit {
+  bottomSurfaceIds: string[];
+  topActiveSurfaceId: string;
+  bottomActiveSurfaceId: string;
+  /** The top pane's share of the height. */
+  ratio: number;
+}
+
+export type RightPanelPane = "top" | "bottom";
+
 export interface ThreadRightPanelState {
   isOpen: boolean;
   activeSurfaceId: string | null;
   surfaces: RightPanelSurface[];
+  split?: RightPanelSplit;
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
   proactiveDiffTurnId?: RunId;
@@ -325,6 +340,9 @@ interface RightPanelStoreState {
   closeAllSurfaces: (ref: ScopedThreadRef) => void;
   moveSurface: (ref: ScopedThreadRef, surfaceId: string, toIndex: number) => void;
   moveSurfaces: (ref: ScopedThreadRef, surfaceIds: readonly string[], targetId: string) => void;
+  /** Splits the panel when moving to the bottom; emptying a pane collapses it. */
+  moveSurfaceToPane: (ref: ScopedThreadRef, surfaceId: string, pane: RightPanelPane) => void;
+  setSplitRatio: (ref: ScopedThreadRef, ratio: number) => void;
   reconcileBrowserSurfaces: (
     ref: ScopedThreadRef,
     tabIds: readonly string[],
@@ -540,6 +558,124 @@ const withoutReveal = (surface: RightPanelSurface): RightPanelSurface => {
   return rest;
 };
 
+export const SPLIT_RATIO_BOUNDS = { min: 0.2, max: 0.8 } as const;
+
+export function clampSplitRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 0.5;
+  return Math.min(SPLIT_RATIO_BOUNDS.max, Math.max(SPLIT_RATIO_BOUNDS.min, ratio));
+}
+
+export function surfacePane(state: ThreadRightPanelState, surfaceId: string): RightPanelPane {
+  return state.split?.bottomSurfaceIds.includes(surfaceId) ? "bottom" : "top";
+}
+
+const paneIdsOf = (state: ThreadRightPanelState, pane: RightPanelPane): string[] =>
+  state.surfaces
+    .filter((surface) => surfacePane(state, surface.id) === pane)
+    .map((surface) => surface.id);
+
+/** The tab that takes a leaving tab's place in its pane. */
+const paneFallback = (
+  previousIds: readonly string[],
+  leavingId: string,
+  ids: readonly string[],
+) => {
+  const before = previousIds.slice(0, Math.max(0, previousIds.indexOf(leavingId)));
+  const index = before.filter((id) => ids.includes(id)).length;
+  return ids[Math.min(index, ids.length - 1)]!;
+};
+
+const sameSplit = (left: RightPanelSplit, right: RightPanelSplit) =>
+  left.ratio === right.ratio &&
+  left.topActiveSurfaceId === right.topActiveSurfaceId &&
+  left.bottomActiveSurfaceId === right.bottomActiveSurfaceId &&
+  left.bottomSurfaceIds.length === right.bottomSurfaceIds.length &&
+  left.bottomSurfaceIds.every((id, index) => right.bottomSurfaceIds[index] === id);
+
+/**
+ * Keeps a split consistent after any update: new tabs open in the focused pane, a closed tab
+ * hands focus to its own pane, and a pane left empty collapses the split.
+ */
+function withSplitKept(
+  previous: ThreadRightPanelState,
+  next: ThreadRightPanelState,
+): ThreadRightPanelState {
+  const split = next.split;
+  if (!split) return next;
+  const listed = new Set(split.bottomSurfaceIds);
+  const known = new Set(previous.surfaces.map((surface) => surface.id));
+  const focusedBottom =
+    previous.activeSurfaceId !== null &&
+    (previous.split ?? split).bottomSurfaceIds.includes(previous.activeSurfaceId);
+  const bottom: string[] = next.surfaces
+    .filter((surface) => listed.has(surface.id) || (focusedBottom && !known.has(surface.id)))
+    .map((surface) => surface.id);
+  if (bottom.length === 0 || bottom.length === next.surfaces.length) {
+    const { split: _collapsed, ...single } = next;
+    return single;
+  }
+  const top: string[] = next.surfaces
+    .filter((surface) => !bottom.includes(surface.id))
+    .map((surface) => surface.id);
+  const previousTop = paneIdsOf(previous, "top");
+  const previousBottom = paneIdsOf(previous, "bottom");
+  let activeSurfaceId = next.activeSurfaceId;
+  const lost = previous.activeSurfaceId;
+  if (lost !== null && !next.surfaces.some((surface) => surface.id === lost)) {
+    const lostBottom = previousBottom.includes(lost);
+    const pane = lostBottom ? bottom : top;
+    if (activeSurfaceId === null || !pane.includes(activeSurfaceId)) {
+      activeSurfaceId = paneFallback(lostBottom ? previousBottom : previousTop, lost, pane);
+    }
+  }
+  const shown = (remembered: string, ids: string[], previousIds: string[]) =>
+    activeSurfaceId !== null && ids.includes(activeSurfaceId)
+      ? activeSurfaceId
+      : ids.includes(remembered)
+        ? remembered
+        : paneFallback(previousIds, remembered, ids);
+  const kept: RightPanelSplit = {
+    bottomSurfaceIds: bottom,
+    topActiveSurfaceId: shown(split.topActiveSurfaceId, top, previousTop),
+    bottomActiveSurfaceId: shown(split.bottomActiveSurfaceId, bottom, previousBottom),
+    ratio: clampSplitRatio(split.ratio),
+  };
+  if (activeSurfaceId === next.activeSurfaceId && sameSplit(split, kept)) return next;
+  return { ...next, activeSurfaceId, split: kept };
+}
+
+export interface RightPanelPaneView {
+  readonly pane: RightPanelPane;
+  readonly surfaces: readonly RightPanelSurface[];
+  readonly activeSurfaceId: string | null;
+}
+
+/** The panes a panel shows, from tabs a caller may have filtered; one pane unless both have tabs. */
+export function rightPanelPanes(
+  surfaces: readonly RightPanelSurface[],
+  activeSurfaceId: string | null,
+  split: RightPanelSplit | undefined,
+): [RightPanelPaneView] | [RightPanelPaneView, RightPanelPaneView] {
+  const bottomIds = new Set(split?.bottomSurfaceIds);
+  const bottom = surfaces.filter((surface) => bottomIds.has(surface.id));
+  if (!split || bottom.length === 0 || bottom.length === surfaces.length) {
+    return [{ pane: "top", surfaces, activeSurfaceId }];
+  }
+  const top = surfaces.filter((surface) => !bottomIds.has(surface.id));
+  const shown = (pane: RightPanelSurface[], remembered: string) =>
+    pane.find((surface) => surface.id === activeSurfaceId)?.id ??
+    pane.find((surface) => surface.id === remembered)?.id ??
+    pane[0]!.id;
+  return [
+    { pane: "top", surfaces: top, activeSurfaceId: shown(top, split.topActiveSurfaceId) },
+    {
+      pane: "bottom",
+      surfaces: bottom,
+      activeSurfaceId: shown(bottom, split.bottomActiveSurfaceId),
+    },
+  ];
+}
+
 const upsertSurface = (
   current: ThreadRightPanelState,
   surface: RightPanelSurface,
@@ -559,7 +695,7 @@ const updateThreadStateMap = (
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
 ): Record<string, ThreadRightPanelState> => {
   const current = byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
-  const next = updater(current);
+  const next = withSplitKept(current, updater(current));
   if (
     !next.isOpen &&
     next.activeSurfaceId === null &&
@@ -773,6 +909,37 @@ function normalizeRevealLine(line: number | undefined): number | null {
   return Math.max(1, Math.trunc(line));
 }
 
+/** A saved split, checked only for shape; `withSplitKept` drops what no longer fits its tabs. */
+function decodeSplit(
+  saved: unknown,
+  renamedSurfaceIds: ReadonlyMap<unknown, string>,
+): { split?: RightPanelSplit } {
+  if (!saved || typeof saved !== "object") return {};
+  const { bottomSurfaceIds, topActiveSurfaceId, bottomActiveSurfaceId, ratio } = saved as Record<
+    string,
+    unknown
+  >;
+  if (
+    !Array.isArray(bottomSurfaceIds) ||
+    typeof topActiveSurfaceId !== "string" ||
+    typeof bottomActiveSurfaceId !== "string" ||
+    typeof ratio !== "number"
+  ) {
+    return {};
+  }
+  const renamed = (id: string) => renamedSurfaceIds.get(id) ?? id;
+  return {
+    split: {
+      bottomSurfaceIds: bottomSurfaceIds
+        .filter((id): id is string => typeof id === "string")
+        .map(renamed),
+      topActiveSurfaceId: renamed(topActiveSurfaceId),
+      bottomActiveSurfaceId: renamed(bottomActiveSurfaceId),
+      ratio,
+    },
+  };
+}
+
 export function migratePersistedRightPanelState(persistedState: unknown): {
   byThreadKey: Record<string, ThreadRightPanelState>;
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
@@ -965,32 +1132,30 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
               const activeSurfaceId =
                 persistedActiveSurfaceId ??
                 (isOpen || rawActiveSurfaceId === "agents" ? (surfaces[0]?.id ?? null) : null);
-              return [
-                threadKey,
-                {
-                  isOpen,
-                  surfaces,
-                  activeSurfaceId,
-                  ...(typeof validThreadState?.proactiveDiffTurnId === "string"
-                    ? { proactiveDiffTurnId: RunId.make(validThreadState.proactiveDiffTurnId) }
-                    : {}),
-                  ...(typeof validThreadState?.proactiveSubagentsKey === "string"
-                    ? { proactiveSubagentsKey: validThreadState.proactiveSubagentsKey }
-                    : {}),
-                  ...(typeof validThreadState?.proactivePullRequestsKey === "string"
-                    ? { proactivePullRequestsKey: validThreadState.proactivePullRequestsKey }
-                    : {}),
-                  ...(Array.isArray(validThreadState?.dismissedDeviceSurfaceIds)
-                    ? {
-                        dismissedDeviceSurfaceIds:
-                          validThreadState.dismissedDeviceSurfaceIds.filter(
-                            (id): id is string => typeof id === "string",
-                          ),
-                      }
-                    : {}),
-                  ...(validThreadState?.maximized === true ? { maximized: true as const } : {}),
-                },
-              ];
+              const migrated: ThreadRightPanelState = {
+                isOpen,
+                surfaces,
+                activeSurfaceId,
+                ...(typeof validThreadState?.proactiveDiffTurnId === "string"
+                  ? { proactiveDiffTurnId: RunId.make(validThreadState.proactiveDiffTurnId) }
+                  : {}),
+                ...(typeof validThreadState?.proactiveSubagentsKey === "string"
+                  ? { proactiveSubagentsKey: validThreadState.proactiveSubagentsKey }
+                  : {}),
+                ...(typeof validThreadState?.proactivePullRequestsKey === "string"
+                  ? { proactivePullRequestsKey: validThreadState.proactivePullRequestsKey }
+                  : {}),
+                ...(Array.isArray(validThreadState?.dismissedDeviceSurfaceIds)
+                  ? {
+                      dismissedDeviceSurfaceIds: validThreadState.dismissedDeviceSurfaceIds.filter(
+                        (id): id is string => typeof id === "string",
+                      ),
+                    }
+                  : {}),
+                ...(validThreadState?.maximized === true ? { maximized: true as const } : {}),
+                ...decodeSplit(validThreadState?.split, renamedSurfaceIds),
+              };
+              return [threadKey, withSplitKept(migrated, migrated)];
             }),
         )
       : {};
@@ -1504,22 +1669,26 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       closeOtherSurfaces: (ref, surfaceId) =>
         set((state) =>
           closeAction(state, scopedThreadKey(ref), (current) => {
-            const surface = current.surfaces.find((entry) => entry.id === surfaceId);
-            if (!surface || current.surfaces.length === 1) return current;
+            const paneIds = paneIdsOf(current, surfacePane(current, surfaceId));
+            if (!paneIds.includes(surfaceId) || paneIds.length === 1) return current;
             return {
               ...current,
               isOpen: true,
-              surfaces: [surface],
-              activeSurfaceId: surface.id,
+              surfaces: current.surfaces.filter(
+                (surface) => surface.id === surfaceId || !paneIds.includes(surface.id),
+              ),
+              activeSurfaceId: surfaceId,
             };
           }),
         ),
       closeSurfacesToRight: (ref, surfaceId) =>
         set((state) =>
           closeAction(state, scopedThreadKey(ref), (current) => {
-            const index = current.surfaces.findIndex((surface) => surface.id === surfaceId);
-            if (index < 0 || index === current.surfaces.length - 1) return current;
-            const surfaces = current.surfaces.slice(0, index + 1);
+            const paneIds = paneIdsOf(current, surfacePane(current, surfaceId));
+            const index = paneIds.indexOf(surfaceId);
+            if (index < 0 || index === paneIds.length - 1) return current;
+            const closing = new Set(paneIds.slice(index + 1));
+            const surfaces = current.surfaces.filter((surface) => !closing.has(surface.id));
             const activeStillExists = surfaces.some(
               (surface) => surface.id === current.activeSurfaceId,
             );
@@ -1570,6 +1739,41 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             surfaces.splice(insertIndex, 0, ...moving);
             return { ...current, surfaces };
           }),
+        ),
+      moveSurfaceToPane: (ref, surfaceId, pane) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            if (
+              !current.surfaces.some((surface) => surface.id === surfaceId) ||
+              surfacePane(current, surfaceId) === pane ||
+              (!current.split && current.surfaces.length < 2)
+            ) {
+              return current;
+            }
+            const bottomSurfaceIds = current.split?.bottomSurfaceIds ?? [];
+            const split: RightPanelSplit =
+              pane === "top"
+                ? {
+                    ...current.split!,
+                    bottomSurfaceIds: bottomSurfaceIds.filter((id) => id !== surfaceId),
+                    topActiveSurfaceId: surfaceId,
+                  }
+                : {
+                    bottomSurfaceIds: [...bottomSurfaceIds, surfaceId],
+                    topActiveSurfaceId: current.split?.topActiveSurfaceId ?? surfaceId,
+                    bottomActiveSurfaceId: surfaceId,
+                    ratio: current.split?.ratio ?? 0.5,
+                  };
+            return { ...current, isOpen: true, activeSurfaceId: surfaceId, split };
+          }),
+        ),
+      setSplitRatio: (ref, ratio) =>
+        set((state) =>
+          updateThread(state, scopedThreadKey(ref), (current) =>
+            current.split === undefined || current.split.ratio === clampSplitRatio(ratio)
+              ? current
+              : { ...current, split: { ...current.split, ratio: clampSplitRatio(ratio) } },
+          ),
         ),
       reconcileBrowserSurfaces: (ref, tabIds, hiddenTabIds, openerTabIds) => {
         const state = get();

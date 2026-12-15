@@ -23949,5 +23949,11 @@
   "be26f5481fffc92e": "Drop .md or .txt files, or a folder of them, on a collection to add them.",
   "74eb6f880badacc6": "This collection is empty.",
   "e921f17b138957ee": "Library: Open",
-  "ad1e29665224eb5d": "Library"
+  "ad1e29665224eb5d": "Library",
+  "b7216d8a54b3381d": "Déplacer l’onglet du panneau en bas",
+  "2e3475d884d7ce16": "Déplacer l’onglet du panneau en haut",
+  "9d72616168a15185": "Déplacer en bas",
+  "c91ec63c9409a518": "Déplacer en haut",
+  "f932bce9e13d1a1a": "Redimensionner les volets",
+  "f88251e05e22c8aa": "Panneau de droite : déplacer l’onglet vers l’autre volet"
 }

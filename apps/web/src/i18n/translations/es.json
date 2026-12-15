@@ -23841,5 +23841,11 @@
   "be26f5481fffc92e": "Drop .md or .txt files, or a folder of them, on a collection to add them.",
   "74eb6f880badacc6": "This collection is empty.",
   "e921f17b138957ee": "Library: Open",
-  "ad1e29665224eb5d": "Library"
+  "ad1e29665224eb5d": "Library",
+  "b7216d8a54b3381d": "Mover pestaña del panel abajo",
+  "2e3475d884d7ce16": "Mover pestaña del panel arriba",
+  "9d72616168a15185": "Mover abajo",
+  "c91ec63c9409a518": "Mover arriba",
+  "f932bce9e13d1a1a": "Cambiar tamaño de los paneles",
+  "f88251e05e22c8aa": "Panel derecho: mover pestaña al otro panel"
 }

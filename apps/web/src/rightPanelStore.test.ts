@@ -9,6 +9,7 @@ import {
   migratePersistedRightPanelState,
   pullRequestSurface,
   pullRequestSurfaceId,
+  rightPanelPanes,
   withPullRequestUrlHost,
   selectActiveRightPanel,
   selectActiveRightPanelSurface,
@@ -991,5 +992,146 @@ describe("rightPanelStore", () => {
       "diff",
       "file:src/next.ts",
     ]);
+  });
+});
+
+describe("rightPanelStore split", () => {
+  const panel = () => selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+
+  it("moves a tab to the other pane, opens new tabs in the focused pane, and collapses when a pane empties", () => {
+    const store = useRightPanelStore.getState();
+    store.openBrowser(refA, "tab-1");
+    store.open(refA, "diff");
+    store.openTerminal(refA, "term-1");
+    store.moveSurfaceToPane(refA, "terminal:term-1", "bottom");
+    expect(panel().split).toEqual({
+      bottomSurfaceIds: ["terminal:term-1"],
+      topActiveSurfaceId: "diff",
+      bottomActiveSurfaceId: "terminal:term-1",
+      ratio: 0.5,
+    });
+    expect(
+      rightPanelPanes(panel().surfaces, panel().activeSurfaceId, panel().split).map((pane) => [
+        pane.surfaces.map((surface) => surface.id),
+        pane.activeSurfaceId,
+      ]),
+    ).toEqual([
+      [["browser:tab-1", "diff"], "diff"],
+      [["terminal:term-1"], "terminal:term-1"],
+    ]);
+
+    store.openTerminal(refA, "term-2");
+    expect(panel().split?.bottomSurfaceIds).toEqual(["terminal:term-1", "terminal:term-2"]);
+
+    // Closing the focused bottom tab keeps focus in the bottom pane.
+    store.closeSurface(refA, "terminal:term-2");
+    expect(panel().activeSurfaceId).toBe("terminal:term-1");
+    expect(panel().split?.topActiveSurfaceId).toBe("diff");
+
+    store.activateSurface(refA, "browser:tab-1");
+    expect(panel().split?.topActiveSurfaceId).toBe("browser:tab-1");
+    expect(panel().split?.bottomActiveSurfaceId).toBe("terminal:term-1");
+
+    store.closeSurface(refA, "terminal:term-1");
+    expect(panel().split).toBeUndefined();
+    expect(panel().surfaces.map((surface) => surface.id)).toEqual(["browser:tab-1", "diff"]);
+  });
+
+  it("closes others and to the right within the tab's own pane", () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "diff");
+    store.open(refA, "files");
+    store.openTerminal(refA, "term-1");
+    store.openTerminal(refA, "term-2");
+    store.moveSurfaceToPane(refA, "terminal:term-1", "bottom");
+    store.moveSurfaceToPane(refA, "terminal:term-2", "bottom");
+    store.closeOtherSurfaces(refA, "diff");
+    expect(panel().surfaces.map((surface) => surface.id)).toEqual([
+      "diff",
+      "terminal:term-1",
+      "terminal:term-2",
+    ]);
+    store.closeSurfacesToRight(refA, "terminal:term-1");
+    expect(panel().surfaces.map((surface) => surface.id)).toEqual(["diff", "terminal:term-1"]);
+    expect(panel().split?.bottomSurfaceIds).toEqual(["terminal:term-1"]);
+  });
+
+  it("moving the last tab out of a pane returns to one pane", () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "diff");
+    store.moveSurfaceToPane(refA, "diff", "bottom");
+    expect(panel().split).toBeUndefined();
+    store.open(refA, "files");
+    store.moveSurfaceToPane(refA, "files", "bottom");
+    store.moveSurfaceToPane(refA, "files", "top");
+    expect(panel().split).toBeUndefined();
+    expect(panel().activeSurfaceId).toBe("files");
+  });
+
+  it("clamps the split ratio", () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "diff");
+    store.open(refA, "files");
+    store.moveSurfaceToPane(refA, "files", "bottom");
+    store.setSplitRatio(refA, 0.01);
+    expect(panel().split?.ratio).toBe(0.2);
+    store.setSplitRatio(refA, 0.95);
+    expect(panel().split?.ratio).toBe(0.8);
+    store.setSplitRatio(refA, Number.NaN);
+    expect(panel().split?.ratio).toBe(0.5);
+  });
+
+  it("restores a saved split, reads older saved state as one pane, and drops a split whose pane is gone", async () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "diff");
+    store.open(refA, "files");
+    store.moveSurfaceToPane(refA, "files", "bottom");
+    store.setSplitRatio(refA, 0.3);
+    await reloadRightPanelStore();
+    expect(panel().split).toEqual({
+      bottomSurfaceIds: ["files"],
+      topActiveSurfaceId: "diff",
+      bottomActiveSurfaceId: "files",
+      ratio: 0.3,
+    });
+
+    const key = "env-1:thread-A";
+    const saved = (split?: unknown) =>
+      migratePersistedRightPanelState({
+        byThreadKey: {
+          [key]: {
+            isOpen: true,
+            activeSurfaceId: "diff",
+            surfaces: [
+              { id: "diff", kind: "diff" },
+              { id: "files", kind: "files" },
+            ],
+            ...(split === undefined ? {} : { split }),
+          },
+        },
+      }).byThreadKey[key];
+    expect(saved()?.split).toBeUndefined();
+    expect(saved()?.activeSurfaceId).toBe("diff");
+    expect(
+      saved({
+        bottomSurfaceIds: ["gone"],
+        topActiveSurfaceId: "diff",
+        bottomActiveSurfaceId: "gone",
+        ratio: 0.4,
+      })?.split,
+    ).toBeUndefined();
+    expect(
+      saved({
+        bottomSurfaceIds: ["files"],
+        topActiveSurfaceId: "gone",
+        bottomActiveSurfaceId: "files",
+        ratio: 4,
+      })?.split,
+    ).toEqual({
+      bottomSurfaceIds: ["files"],
+      topActiveSurfaceId: "diff",
+      bottomActiveSurfaceId: "files",
+      ratio: 0.8,
+    });
   });
 });

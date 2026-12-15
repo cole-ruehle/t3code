@@ -90,6 +90,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
   LibraryBigIcon,
+  Rows2Icon,
   ZapIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -194,9 +195,12 @@ import {
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import {
+  HOME_PANEL_REF,
   ISSUES_PANEL_REF,
   PULL_REQUESTS_PANEL_REF,
   selectActiveRightPanel,
+  selectThreadRightPanelState,
+  surfacePane,
   useRightPanelStore,
 } from "../rightPanelStore";
 import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
@@ -588,6 +592,17 @@ function OpenCommandPaletteDialog(props: {
             : null;
   const activeCopyThreadOrDraft =
     activeThread ?? (paletteRouteTarget?.kind === "draft" ? activeDraftThread : null);
+  const splitPanelRef = pathname === "/" ? HOME_PANEL_REF : referencePanelRef;
+  const splitPanel = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, splitPanelRef),
+  );
+  const splitPanelTabId = splitPanel.isOpen ? splitPanel.activeSurfaceId : null;
+  const splitPanelTarget =
+    splitPanelTabId === null || (!splitPanel.split && splitPanel.surfaces.length < 2)
+      ? null
+      : surfacePane(splitPanel, splitPanelTabId) === "top"
+        ? "bottom"
+        : "top";
   const activeCopyProject = activeCopyThreadOrDraft
     ? projects.find(
         (project) =>
@@ -1700,6 +1715,23 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "preview.find",
       run: async () => {
         dispatchPreviewAction("find");
+      },
+    });
+  }
+
+  if (splitPanelRef !== null && splitPanelTabId !== null && splitPanelTarget !== null) {
+    actionItems.push({
+      kind: "action",
+      value: "action:panel-split-down",
+      title:
+        splitPanelTarget === "bottom" ? gt`Move panel tab to bottom` : gt`Move panel tab to top`,
+      searchTerms: ["split", "pane", "panel", "tab", "move", "stack", "bottom", "top"],
+      icon: <Rows2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "panel.splitDown",
+      run: async () => {
+        useRightPanelStore
+          .getState()
+          .moveSurfaceToPane(splitPanelRef, splitPanelTabId, splitPanelTarget);
       },
     });
   }

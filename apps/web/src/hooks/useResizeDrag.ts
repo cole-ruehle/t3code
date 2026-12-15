@@ -8,6 +8,8 @@ export interface ResizeBounds {
 interface ResizeSession {
   width: number;
   edge: "left" | "right";
+  /** "y" resizes a height: `width` and `edge: "right"` then mean the size grows downward. */
+  axis?: "x" | "y";
   /** The first `resize` argument is clamped; the second retains pointer intent. */
   bounds: ResizeBounds;
   resize: (width: number, rawWidth: number) => number;
@@ -15,6 +17,9 @@ interface ResizeSession {
   finish: (width: number, moved: boolean) => void;
   cleanup?: (committed: boolean) => void;
 }
+
+const pointerPosition = (session: ResizeSession, event: PointerEvent<HTMLElement>) =>
+  session.axis === "y" ? event.clientY : event.clientX;
 
 function clampToBounds(width: number, bounds: ResizeBounds): number {
   return Math.max(bounds.min, Math.min(bounds.max, width));
@@ -69,7 +74,7 @@ function createResizeDrag<T extends HTMLElement>() {
     const active = drag;
     if (!active || active.pointerId !== event.pointerId) return;
     event.preventDefault();
-    if (usePosition) active.pendingX = event.clientX;
+    if (usePosition) active.pendingX = pointerPosition(active.session, event);
     finish(usePosition || !active.session.cancelOnInterrupt);
   };
 
@@ -100,22 +105,22 @@ function createResizeDrag<T extends HTMLElement>() {
         session,
         target: event.currentTarget,
         pointerId: event.pointerId,
-        startX: event.clientX,
-        pendingX: event.clientX,
+        startX: pointerPosition(session, event),
+        pendingX: pointerPosition(session, event),
         width: session.width,
         moved: false,
         frame: null,
         onBlur,
       };
-      doc.body.style.cursor = "col-resize";
+      doc.body.style.cursor = session.axis === "y" ? "row-resize" : "col-resize";
       doc.body.style.userSelect = "none";
     },
     onPointerMove(event: PointerEvent<T>) {
       const active = drag;
       if (!active || active.pointerId !== event.pointerId) return;
       event.preventDefault();
-      active.pendingX = event.clientX;
-      if (Math.abs(event.clientX - active.startX) > 2) active.moved = true;
+      active.pendingX = pointerPosition(active.session, event);
+      if (Math.abs(active.pendingX - active.startX) > 2) active.moved = true;
       if (active.frame !== null) return;
       active.frame = requestAnimationFrame(() => {
         active.frame = null;

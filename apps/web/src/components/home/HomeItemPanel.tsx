@@ -136,12 +136,15 @@ export function HomeItemPanel() {
       pullRequestAvailable={false}
       pullRequestsAvailable={false}
       deviceAvailable={false}
-    >
-      <ItemPanel
-        key={rendered.id}
-        environmentId={rendered.environmentId as EnvironmentId}
-        itemId={rendered.itemId}
-      />
-    </RightPanelTabs>
+      panelRef={HOME_PANEL_REF}
+      renderSurface={(surface) =>
+        surface.kind === "item" ? (
+          <ItemPanel
+            environmentId={surface.environmentId as EnvironmentId}
+            itemId={surface.itemId}
+          />
+        ) : null
+      }
+    />
   );
 }

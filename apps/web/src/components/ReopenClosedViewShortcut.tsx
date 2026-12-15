@@ -76,6 +76,7 @@ const PREVIEW_FORWARDED_COMMANDS = [
   "rightPanel.toggleMaximized",
   "rightPanel.new",
   "rightPanel.close",
+  "panel.splitDown",
   "thread.copyReference",
   "preview.focusUrl",
   "preview.zoomIn",

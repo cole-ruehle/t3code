@@ -111,7 +111,6 @@ import {
   selectSelectedRightPanelSurface,
   selectThreadRightPanelState,
   useRightPanelStore,
-  type PullRequestSurface,
   type RightPanelSurface,
 } from "~/rightPanelStore";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -427,21 +426,22 @@ export function IssuesPage() {
     capableEnvironments[0]?.environmentId ??
     null;
 
-  const panelListEntry =
-    renderedSurface?.kind === "issue"
+  const listEntryOf = (surface: RightPanelSurface | null, environmentId: EnvironmentId | null) =>
+    surface?.kind === "issue"
       ? (groups
           .flatMap((group) => group.rows)
           .find(
             (row) =>
-              row.environmentId === panelEnvironmentId &&
+              row.environmentId === environmentId &&
               issueEntryKey(row) ===
                 issueEntryKey({
-                  ...renderedSurface,
-                  host: renderedSurface.host ?? row.host,
-                  projectId: renderedSurface.projectId as ProjectId,
+                  ...surface,
+                  host: surface.host ?? row.host,
+                  projectId: surface.projectId as ProjectId,
                 }),
           ) ?? null)
       : null;
+  const panelListEntry = listEntryOf(renderedSurface, panelEnvironmentId);
 
   const selectSurfaceInUrl = (surface: RightPanelSurface | null) =>
     updateSearch(
@@ -921,55 +921,60 @@ export function IssuesPage() {
             pullRequestAvailable={false}
             pullRequestsAvailable={false}
             deviceAvailable={false}
-          >
-            <PullRequestMarkdownPanelContext value={rightPanelRef}>
-              {renderedSurface.kind === "issue" ? (
-                <IssueDetailPanel
-                  key={`${panelEnvironmentId}:${renderedSurface.id}`}
-                  environmentId={panelEnvironmentId}
-                  listEntry={panelListEntry}
-                  reference={issuePanelReference({
-                    projectId: renderedSurface.projectId as ProjectId,
-                    tracker: renderedSurface.tracker as IssueTrackerKind,
-                    host: renderedSurface.host,
-                    scope: renderedSurface.scope,
-                    key: renderedSurface.key,
-                  })}
-                  onSelectPullRequest={(reference) => {
-                    useRightPanelStore.getState().openPullRequest(rightPanelRef, {
-                      projectId: reference.projectId,
-                      repository: reference.repository,
-                      number: reference.number,
-                      ...(reference.host === undefined ? {} : { host: reference.host }),
-                      environmentId: panelEnvironmentId,
-                    });
-                  }}
-                  onSelectIssue={({ host, ...reference }) =>
-                    selectEntry({
-                      ...reference,
-                      ...(host === undefined ? {} : { host }),
-                      environmentId: panelEnvironmentId,
-                    })
-                  }
-                />
-              ) : (
-                <PullRequestDetailPanel
-                  key={renderedSurface.id}
-                  getShortcutContext={getShortcutContext}
-                  shortcutsEnabled={panelSurface?.id === renderedSurface.id}
-                  environmentId={panelEnvironmentId}
-                  reference={{
-                    projectId: (renderedSurface as PullRequestSurface).projectId as ProjectId,
-                    repository: (renderedSurface as PullRequestSurface).repository,
-                    number: (renderedSurface as PullRequestSurface).number,
-                    ...((renderedSurface as PullRequestSurface).host
-                      ? { host: (renderedSurface as PullRequestSurface).host }
-                      : {}),
-                  }}
-                />
-              )}
-            </PullRequestMarkdownPanelContext>
-          </RightPanelTabs>
+            panelRef={rightPanelRef}
+            renderSurface={(surface) => {
+              if (surface.kind !== "issue" && surface.kind !== "pull-request") return null;
+              const environmentId =
+                (surface.environmentId as EnvironmentId | undefined) ?? panelEnvironmentId;
+              return (
+                <PullRequestMarkdownPanelContext value={rightPanelRef}>
+                  {surface.kind === "issue" ? (
+                    <IssueDetailPanel
+                      key={`${environmentId}:${surface.id}`}
+                      environmentId={environmentId}
+                      listEntry={listEntryOf(surface, environmentId)}
+                      reference={issuePanelReference({
+                        projectId: surface.projectId as ProjectId,
+                        tracker: surface.tracker as IssueTrackerKind,
+                        host: surface.host,
+                        scope: surface.scope,
+                        key: surface.key,
+                      })}
+                      onSelectPullRequest={(reference) => {
+                        useRightPanelStore.getState().openPullRequest(rightPanelRef, {
+                          projectId: reference.projectId,
+                          repository: reference.repository,
+                          number: reference.number,
+                          ...(reference.host === undefined ? {} : { host: reference.host }),
+                          environmentId,
+                        });
+                      }}
+                      onSelectIssue={({ host, ...reference }) =>
+                        selectEntry({
+                          ...reference,
+                          ...(host === undefined ? {} : { host }),
+                          environmentId,
+                        })
+                      }
+                    />
+                  ) : (
+                    <PullRequestDetailPanel
+                      key={surface.id}
+                      getShortcutContext={getShortcutContext}
+                      shortcutsEnabled={panelSurface?.id === surface.id}
+                      environmentId={environmentId}
+                      reference={{
+                        projectId: surface.projectId as ProjectId,
+                        repository: surface.repository,
+                        number: surface.number,
+                        ...(surface.host ? { host: surface.host } : {}),
+                      }}
+                    />
+                  )}
+                </PullRequestMarkdownPanelContext>
+              );
+            }}
+          />
         ) : null}
       </div>
     </SidebarInset>

@@ -442,6 +442,7 @@ it("a draft opened with a pull request chip starts with the caret after the chip
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    homeV2Enabled: false,
   });
   const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
   await router.load();

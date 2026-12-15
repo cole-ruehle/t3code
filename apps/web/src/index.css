@@ -1041,7 +1041,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     outline: none;
   }
 
-  [data-preview-panel-mode="inline"] [data-right-panel-surface-content] [data-surface-subheader] {
+  /* Every pane of a split panel, not just the focused one, which alone carries the surface-content mark. */
+  [data-preview-panel-mode="inline"]
+    :is([data-right-panel-pane], [data-right-panel-surface-content])
+    [data-surface-subheader] {
     height: calc(var(--spacing) * 7);
     min-height: calc(var(--spacing) * 7);
     margin-bottom: calc(var(--spacing) * 3);
