@@ -2,6 +2,8 @@ import {
   type EnvironmentId,
   type ItemStreamEvent,
   type ItemSummary,
+  ITEM_UNDO_SEND_MS,
+  type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
@@ -15,6 +17,9 @@ import {
 } from "./runtime.ts";
 
 const noItems: ReadonlyArray<ItemSummary> = [];
+const NO_INPUT = {};
+
+export type EnvironmentItem = ItemSummary & { readonly environmentId: EnvironmentId };
 
 // The server sends Items newest-changed first, and each delta is the newest change.
 const applyItemStreamEvent = (
@@ -94,3 +99,36 @@ export function createWorkItemEnvironmentAtoms<R, E>(
     }),
   };
 }
+
+/** Every connected environment's live Items in one list; a server without Items adds none. */
+export function createEnvironmentItemsAtom(
+  workItemsLive: ReturnType<typeof createWorkItemEnvironmentAtoms>["workItemsLive"],
+  connectedEnvironmentIdsAtom: Atom.Atom<ReadonlyArray<EnvironmentId>>,
+) {
+  return Atom.make((get): ReadonlyArray<EnvironmentItem> =>
+    get(connectedEnvironmentIdsAtom).flatMap((environmentId) =>
+      AsyncResult.getOrElse(
+        get(workItemsLive({ environmentId, input: NO_INPUT })),
+        () => noItems,
+      ).map((item) => ({ ...item, environmentId })),
+    ),
+  ).pipe(Atom.withLabel("environment-items"));
+}
+
+/** The Item a thread belongs to, if any: the one it works on before the decisions it raised. */
+export function findThreadItem(
+  items: ReadonlyArray<EnvironmentItem>,
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+): EnvironmentItem | null {
+  const linked = items.filter(
+    (item) => item.environmentId === environmentId && item.threadIds.includes(threadId),
+  );
+  return linked.find((item) => item.kind !== "decision") ?? linked[0] ?? null;
+}
+
+/** When a reply I just sent can no longer be taken back; null when there is nothing to undo. */
+export const itemUndoSendDeadline = (item: Pick<ItemSummary, "status" | "externalRef">) =>
+  item.status === "done" && item.externalRef?.type === "slack" && item.externalRef.sent
+    ? Date.parse(item.externalRef.sent.at) + ITEM_UNDO_SEND_MS
+    : null;

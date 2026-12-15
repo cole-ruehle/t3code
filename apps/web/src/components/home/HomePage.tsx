@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { acceptedMeeting, partitionHomeItems } from "@t3tools/client-runtime/state/home-ordering";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { T, useGT, useMessages } from "gt-react";
@@ -34,7 +35,6 @@ import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { HomeItemPanel, toggleHomePanel, useHomePanelState } from "./HomeItemPanel";
 import { HomeNeedsYou } from "./HomeNeedsYou";
-import { acceptedMeeting, partitionHomeItems } from "./homeOrdering";
 import { UndoSendButton } from "../item/UndoSendButton";
 import { useOpenItem } from "../item/useOpenItem";
 import { HomeItemLine, HomeSection, HomeSectionEmpty } from "./HomeSection";

@@ -1,4 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { countNeedsYou, partitionHomeItems } from "@t3tools/client-runtime/state/home-ordering";
 import type { ThreadId } from "@t3tools/contracts";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
@@ -12,7 +13,6 @@ import { useThreadShell } from "~/state/entities";
 import { useEnvironmentItems, type EnvironmentItem } from "~/state/workItems";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams, isThreadRoutePathname } from "~/threadRoutes";
-import { countNeedsYou, partitionHomeItems } from "../home/homeOrdering";
 import { ItemSourceIcon } from "../home/HomeSection";
 import { useOpenItem } from "../item/useOpenItem";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";

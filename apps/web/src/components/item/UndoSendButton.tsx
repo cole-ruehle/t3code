@@ -1,20 +1,11 @@
-import {
-  type EnvironmentId,
-  ItemId,
-  type ItemSummary,
-  ITEM_UNDO_SEND_MS,
-} from "@t3tools/contracts";
+import { itemUndoSendDeadline } from "@t3tools/client-runtime/state/work-items";
+import { type EnvironmentId, ItemId, type ItemSummary } from "@t3tools/contracts";
 import { T } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { useAtomCommand } from "~/state/use-atom-command";
 import { workItemEnvironment } from "~/state/workItems";
 import { Button } from "../ui/button";
-
-const undoDeadline = (item: Pick<ItemSummary, "status" | "externalRef">) =>
-  item.status === "done" && item.externalRef?.type === "slack" && item.externalRef.sent
-    ? Date.parse(item.externalRef.sent.at) + ITEM_UNDO_SEND_MS
-    : null;
 
 /** "Undo" for a reply I just sent, shown until the server's undo window closes. */
 export function UndoSendButton(props: {
@@ -23,7 +14,7 @@ export function UndoSendButton(props: {
   disabled?: boolean;
 }) {
   const act = useAtomCommand(workItemEnvironment.actOnItem);
-  const deadline = undoDeadline(props.item);
+  const deadline = itemUndoSendDeadline(props.item);
   const [expired, setExpired] = useState<number | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the window closes on the wall clock, not on any render input
   useEffect(() => {

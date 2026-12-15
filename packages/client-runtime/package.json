@@ -398,6 +398,10 @@
       "types": "./src/state/issues.ts",
       "default": "./src/state/issues.ts"
     },
+    "./state/home-ordering": {
+      "types": "./src/state/homeOrdering.ts",
+      "default": "./src/state/homeOrdering.ts"
+    },
     "./state/work-items": {
       "types": "./src/state/workItems.ts",
       "default": "./src/state/workItems.ts"

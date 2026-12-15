@@ -128,6 +128,7 @@ import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
 import { ThreadUndoNotice } from "./ThreadUndoNotice";
+import { NeedsYouSection } from "../items/NeedsYouSection";
 import {
   useThreadListSelection,
   type BulkThreadListHandlers,
@@ -988,6 +989,7 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       ) : null}
+      <NeedsYouSection />
     </>
   );
 

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { PermissionChoice } from "@t3tools/client-runtime/state/permissions";
 import type { EnvironmentId, PermissionRule, PermissionValue } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT } from "gt-react";
@@ -12,9 +13,6 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
-
-/** A rule's value, or Allow scoped to the projects that asked. */
-export type PermissionChoice = PermissionValue | "allow_project";
 
 const NO_INPUT = {};
 const noRules: ReadonlyArray<PermissionRule> = [];

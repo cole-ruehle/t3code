@@ -1,7 +1,8 @@
+// oxlint-disable effecttsgo/global-date -- Fixtures build ISO timestamps relative to a fixed now.
 import type { ItemKind, ItemStatus } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { partitionHomeItems } from "./homeOrdering";
+import { partitionHomeItems } from "./homeOrdering.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00.000Z");
 

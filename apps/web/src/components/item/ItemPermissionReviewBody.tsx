@@ -1,12 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type EnvironmentId,
-  type Item,
-  ItemId,
-  type PermissionReviewEntry,
-  type PermissionRule,
-  type PermissionRuleChange,
-} from "@t3tools/contracts";
+  type PermissionChoice,
+  permissionChoiceChanges,
+  permissionReviewChoices,
+  savedPermissionChoice,
+} from "@t3tools/client-runtime/state/permissions";
+import { type EnvironmentId, type Item, ItemId, type PermissionRule } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
@@ -14,46 +13,11 @@ import { useState } from "react";
 import { permissionEnvironment } from "~/state/permissions";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { workItemEnvironment } from "~/state/workItems";
-import { type PermissionChoice, PermissionChoiceSelect } from "../automations/PermissionRulesTable";
+import { PermissionChoiceSelect } from "../automations/PermissionRulesTable";
 import { Button } from "../ui/button";
 
-const CHOICES: ReadonlyArray<PermissionChoice> = ["allow", "allow_project", "ask", "deny"];
 const NO_INPUT = {};
 const noRules: ReadonlyArray<PermissionRule> = [];
-
-const savedChoice = (
-  rules: ReadonlyArray<PermissionRule>,
-  entry: PermissionReviewEntry,
-): PermissionChoice | null => {
-  const projectAllowed =
-    entry.projectIds.length > 0 &&
-    entry.projectIds.every((projectId) =>
-      rules.some(
-        (rule) =>
-          rule.projectId === projectId &&
-          rule.signature === entry.signature &&
-          rule.value === "allow",
-      ),
-    );
-  if (projectAllowed) return "allow_project";
-  return (
-    rules.find((rule) => rule.scope === "global" && rule.signature === entry.signature)?.value ??
-    null
-  );
-};
-
-const changesFor = (
-  entry: PermissionReviewEntry,
-  choice: PermissionChoice,
-): Array<PermissionRuleChange> =>
-  choice === "allow_project"
-    ? entry.projectIds.map((projectId) => ({
-        scope: "project",
-        projectId,
-        signature: entry.signature,
-        value: "allow",
-      }))
-    : [{ scope: "global", signature: entry.signature, value: choice }];
 
 /** Requests denied while nobody had decided on them, each set to a rule here. */
 export function ItemPermissionReviewBody(props: {
@@ -78,7 +42,7 @@ export function ItemPermissionReviewBody(props: {
   const entries = review?.entries ?? [];
   const changes = entries.flatMap((entry) => {
     const choice = choices[entry.signature];
-    return choice === undefined ? [] : changesFor(entry, choice);
+    return choice === undefined ? [] : permissionChoiceChanges(entry, choice);
   });
 
   return (
@@ -110,12 +74,8 @@ export function ItemPermissionReviewBody(props: {
               </span>
             </div>
             <PermissionChoiceSelect
-              value={choices[entry.signature] ?? savedChoice(rules, entry)}
-              choices={
-                entry.projectIds.length === 0
-                  ? CHOICES.filter((c) => c !== "allow_project")
-                  : CHOICES
-              }
+              value={choices[entry.signature] ?? savedPermissionChoice(rules, entry)}
+              choices={permissionReviewChoices(entry)}
               disabled={!open || props.disabled}
               ariaLabel={gt`Rule for ${entry.signature}`}
               onChange={(choice) =>
