@@ -90,6 +90,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
   LibraryBigIcon,
+  PlusIcon,
   Rows2Icon,
   ZapIcon,
 } from "lucide-react";
@@ -120,6 +121,7 @@ import { copyActiveReference, resolveActiveReferenceCopyTarget } from "../lib/co
 import { moveDraftToProject } from "../lib/moveDraftToProject";
 import {
   queueWorkspaceFocusFromPalette,
+  requestWorkspaceFocus,
   restoreWorkspaceFocusFromPalette,
 } from "../lib/workspaceFocus";
 import {
@@ -198,6 +200,7 @@ import {
   HOME_PANEL_REF,
   ISSUES_PANEL_REF,
   PULL_REQUESTS_PANEL_REF,
+  openAddMenu,
   selectActiveRightPanel,
   selectThreadRightPanelState,
   surfacePane,
@@ -1717,6 +1720,37 @@ function OpenCommandPaletteDialog(props: {
         dispatchPreviewAction("find");
       },
     });
+  }
+
+  // Only a thread's panel offers tabs to add; the item pages' panels show their one item.
+  const addPanelRef =
+    pathname === "/pull-requests" || pathname === "/issues" ? null : referencePanelRef;
+  if (addPanelRef !== null) {
+    actionItems.push(
+      {
+        kind: "action",
+        value: "action:panel-add-tab",
+        title: gt`Add panel tab`,
+        searchTerms: ["add", "new", "panel", "tab", "browser", "terminal", "surface"],
+        icon: <PlusIcon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: "rightPanel.new",
+        run: async () => {
+          requestWorkspaceFocus({ area: "panel" });
+          openAddMenu(addPanelRef);
+        },
+      },
+      {
+        kind: "action",
+        value: "action:panel-add-tab-below",
+        title: gt`Add panel tab below`,
+        searchTerms: ["add", "new", "panel", "tab", "split", "pane", "below", "bottom", "stack"],
+        icon: <Rows2Icon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          requestWorkspaceFocus({ area: "panel" });
+          openAddMenu(addPanelRef, "below");
+        },
+      },
+    );
   }
 
   if (splitPanelRef !== null && splitPanelTabId !== null && splitPanelTarget !== null) {

@@ -88,6 +88,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `chat.citeSelection`: Cites the text selected in an assistant message, like clicking **Cite** (unbound by default).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
+- `rightPanel.new` (`mod+t`): Opens the thread's right panel if it is closed and shows its add menu. Press a letter to pick a tab, such as `B` for a browser or `T` for a terminal. Press `mod+t` again while the menu shows to open the pick below the current tab instead, so `mod+t B mod+t mod+t T` gives a browser above a terminal. `Escape` closes the menu. Inside a focused terminal, the key is left to the shell.
 - `panel.splitDown` (`mod+shift+\`): Moves the focused right-panel tab to the other half of the panel, so two tabs show stacked, such as a browser above a terminal. The tab context menu and dragging a tab onto the lower half do the same. Closing or moving the last tab out of a half returns to one pane.
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).
 

@@ -31,6 +31,7 @@ flowchart LR
   S13 --> S14[14 library-page-gardener]
   S2 --> S15[15 mobile-home]
   S3 --> S16[16 panel-split]
+  S16 --> S17[17 panel-hotkeys]
 ```
 
 | #   | Slice                                                | Branch                          | What I can do when it merges                                                                                   | Spec                               |
@@ -52,6 +53,7 @@ flowchart LR
 | 14  | [library-page-gardener](14-library-page-gardener.md) | `feature/library-page-gardener` | Library page with stats and health; gardener prune proposals                                                   | [memory](../memory.md)             |
 | 15  | [mobile-home](15-mobile-home.md)                     | `feature/mobile-home`           | Home and the Item screen on the phone                                                                          | §10                                |
 | 16  | [panel-split](16-panel-split.md)                     | `feature/panel-split`           | Stack two right-panel tabs, e.g. browser above terminal                                                        | —                                  |
+| 17  | [panel-hotkeys](17-panel-hotkeys.md)                 | `feature/panel-hotkeys`         | ⌘T opens the panel and its add menu; ⌘T again adds below; letters pick the kind                                | —                                  |
 
 Later and not sliced yet: Microsoft 365 mail, the Calendar API, auto-handle rules.
 

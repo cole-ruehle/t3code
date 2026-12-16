@@ -10,6 +10,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/in
 import { useState } from "react";
 
 import {
+  openAddMenu,
   selectThreadRightPanelState,
   useRightPanelStore,
   type RightPanelSurface,
@@ -154,7 +155,7 @@ async function pressModT() {
 }
 
 describe("add surface launcher", () => {
-  it("keeps menu focus and surface shortcuts working when Mod+T is pressed again while the Add menu is open", async () => {
+  it("keeps menu focus and surface shortcuts working when Mod+T switches the Add menu to below", async () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     const onAddFiles = vi.fn();
     await using _screen = await render(
@@ -177,6 +178,7 @@ describe("add surface launcher", () => {
 
     expect(await pressModT()).toBe(true);
     await expect.element(menu).toBeVisible();
+    await expect.element(page.getByText("Add below")).toBeVisible();
     await vi.waitFor(() => {
       expect(menu.element().contains(document.activeElement)).toBe(true);
     });
@@ -186,6 +188,76 @@ describe("add surface launcher", () => {
       expect(onAddFiles).toHaveBeenCalledTimes(1);
     });
     await expect.element(menu).not.toBeInTheDocument();
+  });
+});
+
+describe("add menu from the keyboard", () => {
+  const ref = scopeThreadRef(EnvironmentId.make("environment-local"), ThreadId.make("add-menu"));
+
+  // Mounts the panel only while it is open, as the chat view does.
+  function StorePanel() {
+    const state = useRightPanelStore((store) =>
+      selectThreadRightPanelState(store.byThreadKey, ref),
+    );
+    if (!state.isOpen) return null;
+    return (
+      <RightPanelTabs
+        {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
+        open
+        panelRef={ref}
+        keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
+        surfaces={state.surfaces}
+        activeSurfaceId={state.activeSurfaceId}
+        onAddFiles={() => useRightPanelStore.getState().open(ref, "files")}
+      />
+    );
+  }
+
+  const paneSurfaceIds = () => {
+    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
+    return { active: state.activeSurfaceId, bottom: state.split?.bottomSurfaceIds ?? [] };
+  };
+
+  it("opens the closed panel with its menu, and a letter after a second Mod+T opens below", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    useRightPanelStore.getState().open(ref, "diff");
+    useRightPanelStore.getState().close(ref);
+    await using _screen = await render(<StorePanel />);
+
+    await act(() => openAddMenu(ref));
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+    expect(page.getByText("Add below").query()).toBeNull();
+
+    expect(await pressModT()).toBe(true);
+    await expect.element(page.getByText("Add below")).toBeVisible();
+    await vi.waitFor(() => {
+      expect(menu.element().contains(document.activeElement)).toBe(true);
+    });
+
+    await userEvent.keyboard("f");
+    await expect.element(menu).not.toBeInTheDocument();
+    expect(paneSurfaceIds()).toEqual({ active: "files", bottom: ["files"] });
+    expect(useRightPanelStore.getState().addMenu).toBeNull();
+    useRightPanelStore.getState().removeThread(ref);
+  });
+
+  it("closes on Escape without adding a tab", async () => {
+    useRightPanelStore.getState().open(ref, "diff");
+    await using _screen = await render(<StorePanel />);
+
+    await act(() => openAddMenu(ref, "below"));
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+    await vi.waitFor(() => {
+      expect(menu.element().contains(document.activeElement)).toBe(true);
+    });
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu).not.toBeInTheDocument();
+    expect(useRightPanelStore.getState().addMenu).toBeNull();
+    expect(paneSurfaceIds()).toEqual({ active: "diff", bottom: [] });
+    useRightPanelStore.getState().removeThread(ref);
   });
 });
 

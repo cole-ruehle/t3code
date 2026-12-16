@@ -212,6 +212,14 @@ export interface RightPanelSplit {
 
 export type RightPanelPane = "top" | "bottom";
 
+/** Where the add menu's pick opens: the focused pane, or below it (the other pane when split). */
+export type AddMenuTarget = "focused" | "below";
+
+export interface RightPanelAddMenu {
+  threadKey: string;
+  target: AddMenuTarget;
+}
+
 export interface ThreadRightPanelState {
   isOpen: boolean;
   activeSurfaceId: string | null;
@@ -232,6 +240,9 @@ export interface ThreadPanelVisibility {
 interface RightPanelStoreState {
   byThreadKey: Record<string, ThreadRightPanelState>;
   pendingMaximizeThreadKey: string | null;
+  /** The one open add menu; not persisted, and dropped when its panel closes. */
+  addMenu: RightPanelAddMenu | null;
+  setAddMenu: (ref: ScopedThreadRef, target: AddMenuTarget | null) => void;
   requestMaximize: (ref: ScopedThreadRef) => void;
   consumeMaximizeRequest: (ref: ScopedThreadRef) => boolean;
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
@@ -731,7 +742,7 @@ const updateThreadPanelVisibilityMap = (
 
 type RightPanelStoreData = Pick<
   RightPanelStoreState,
-  "byThreadKey" | "threadPanelVisibilityByThreadKey"
+  "byThreadKey" | "threadPanelVisibilityByThreadKey" | "addMenu"
 >;
 
 const updateThread = (
@@ -761,7 +772,9 @@ const updateThread = (
     );
   }
 
-  return { byThreadKey, threadPanelVisibilityByThreadKey };
+  const addMenu =
+    current.isOpen && !next.isOpen && state.addMenu?.threadKey === threadKey ? null : state.addMenu;
+  return { byThreadKey, threadPanelVisibilityByThreadKey, addMenu };
 };
 
 const automaticUpdate = (
@@ -837,6 +850,7 @@ const userActionOnThread = (
   return {
     byThreadKey: updated.byThreadKey,
     threadPanelVisibilityByThreadKey,
+    addMenu: updated.addMenu,
     userActionRevisionByThreadKey: {
       ...state.userActionRevisionByThreadKey,
       [threadKey]: (state.userActionRevisionByThreadKey[threadKey] ?? 0) + 1,
@@ -1205,6 +1219,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     (set, get) => ({
       byThreadKey: {},
       pendingMaximizeThreadKey: null,
+      addMenu: null,
+      setAddMenu: (ref, target) => {
+        const threadKey = scopedThreadKey(ref);
+        if (target !== null) set({ addMenu: { threadKey, target } });
+        else if (get().addMenu?.threadKey === threadKey) set({ addMenu: null });
+      },
       requestMaximize: (ref) => set({ pendingMaximizeThreadKey: scopedThreadKey(ref) }),
       consumeMaximizeRequest: (ref) => {
         if (get().pendingMaximizeThreadKey !== scopedThreadKey(ref)) return false;
@@ -2121,4 +2141,32 @@ export function selectSelectedRightPanelSurface(
 ): RightPanelSurface | null {
   const state = selectThreadRightPanelState(byThreadKey, ref);
   return state.surfaces.find((surface) => surface.id === state.activeSurfaceId) ?? null;
+}
+
+/**
+ * Runs an add action, then moves the tab it opens into `pane`. Browser tabs open
+ * asynchronously, so this waits for the panel's next activated tab, for a short while.
+ */
+export function openIntoPane(ref: ScopedThreadRef, pane: RightPanelPane, open: () => void) {
+  const threadKey = scopedThreadKey(ref);
+  const before = useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId ?? null;
+  const stop = () => {
+    unsubscribe();
+    clearTimeout(timer);
+  };
+  const unsubscribe = useRightPanelStore.subscribe((state) => {
+    const active = state.byThreadKey[threadKey]?.activeSurfaceId ?? null;
+    if (active === null || active === before) return;
+    stop();
+    state.moveSurfaceToPane(ref, active, pane);
+  });
+  const timer = setTimeout(stop, 10_000);
+  open();
+}
+
+/** Opens the panel if it is closed and shows its add menu, as ⌘T does. */
+export function openAddMenu(ref: ScopedThreadRef, target: AddMenuTarget = "focused") {
+  const store = useRightPanelStore.getState();
+  store.setAddMenu(ref, target);
+  store.show(ref);
 }

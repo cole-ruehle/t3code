@@ -6,7 +6,7 @@ import {
   preloadThreadPullRequestsPanel,
 } from "./chat/rightPanelSurfacePreload";
 import { m, type MessageResolver } from "../i18n/messages";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
@@ -89,10 +89,12 @@ import { linkedThreadTitle } from "~/linkedThreadSurface";
 import {
   clampSplitRatio,
   isPreviewFileSurface,
+  openIntoPane,
   rightPanelPanes,
   selectThreadRightPanelState,
   SPLIT_RATIO_BOUNDS,
   useRightPanelStore,
+  type AddMenuTarget,
   type RightPanelPane,
   type RightPanelPaneView,
   type RightPanelSurface,
@@ -113,6 +115,8 @@ import { AndroidIcon, AppleIcon } from "~/components/Icons";
 import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
+  MenuGroup,
+  MenuGroupLabel,
   MenuItem,
   MenuPopup,
   MenuShortcut,
@@ -1374,8 +1378,19 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     anchorId: string;
     endId: string;
   } | null>(null);
-  const [addSurfaceMenuOpen, setAddSurfaceMenuOpen] = useState(false);
   const { panelRef } = props;
+  // The menu lives in the store so ⌘T can ask for it while the panel is still closed.
+  const storeAddMenu = useRightPanelStore((state) =>
+    panelRef && state.addMenu?.threadKey === scopedThreadKey(panelRef)
+      ? state.addMenu.target
+      : null,
+  );
+  const [localAddMenu, setLocalAddMenu] = useState<AddMenuTarget | null>(null);
+  const addMenuTarget = panelRef ? storeAddMenu : localAddMenu;
+  const setAddMenuTarget = (target: AddMenuTarget | null) => {
+    if (panelRef) useRightPanelStore.getState().setAddMenu(panelRef, target);
+    else setLocalAddMenu(target);
+  };
   const split = useRightPanelStore((state) =>
     panelRef ? selectThreadRightPanelState(state.byThreadKey, panelRef).split : undefined,
   );
@@ -1509,7 +1524,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
-  if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
+  const addSurfaceMenuOpen = addMenuTarget !== null && props.open !== false && canAddSurface;
+  const setAddSurfaceMenuOpen = (open: boolean) => setAddMenuTarget(open ? "focused" : null);
+  const addTargetPane: RightPanelPane =
+    panes.length === 2 && focusedSurface && paneOf(focusedSurface.id).pane === "bottom"
+      ? "top"
+      : "bottom";
+  const pickSurface = (open: () => void) => {
+    const below = addMenuTarget === "below";
+    setAddSurfaceMenuOpen(false);
+    if (below && panelRef) openIntoPane(panelRef, addTargetPane, open);
+    else open();
+  };
 
   // The panel is open whenever this button shows, so the label resolves the binding as open.
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
@@ -1537,16 +1563,19 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     if (command !== "rightPanel.new" || addSurfaceMenuBlocked()) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat && !addSurfaceMenuOpen) {
-      addSurfaceTriggerRef.current?.focus();
-      setAddSurfaceMenuOpen(true);
+    if (event.repeat) return;
+    if (addSurfaceMenuOpen) {
+      setAddMenuTarget(addMenuTarget === "below" ? "focused" : "below");
+      return;
     }
+    addSurfaceTriggerRef.current?.focus();
+    setAddSurfaceMenuOpen(true);
   });
   // Forwarded from a focused browser page. Focusing the trigger here would let ChatView's
   // window-focus handler see a plain button and refocus the composer, closing the menu.
   const onMenuAction = useEffectEvent((action: string) => {
     if (action === "rightPanel.new" && canAddSurface && !addSurfaceMenuBlocked())
-      setAddSurfaceMenuOpen(true);
+      setAddMenuTarget(addSurfaceMenuOpen && addMenuTarget !== "below" ? "below" : "focused");
     if (action === "panel.splitDown" && focusedSurface) moveToOtherPane(focusedSurface.id);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface and split shortcuts while the panel is open
@@ -1567,8 +1596,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
-    setAddSurfaceMenuOpen(false);
-    action.onClick();
+    pickSurface(action.onClick);
   };
 
   const handleTabContextMenu = async (event: ReactMouseEvent, surface: RightPanelSurface) => {
@@ -1910,6 +1938,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   sideOffset={6}
                   onKeyDownCapture={handleAddSurfaceMenuKeyDown}
                 >
+                  {addMenuTarget === "below" ? (
+                    <MenuGroup>
+                      <MenuGroupLabel>
+                        {addTargetPane === "bottom" ? <T>Add below</T> : <T>Add above</T>}
+                      </MenuGroupLabel>
+                    </MenuGroup>
+                  ) : null}
                   {addSurfaceActions.map((action) => {
                     const Icon = action.icon;
                     if (action.label === "Browser" && action.available) {
@@ -1926,8 +1961,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                                   : undefined;
                               if (!shouldOpenDefaultBrowserProfileFromMenuClick(pointerType))
                                 return;
-                              setAddSurfaceMenuOpen(false);
-                              action.onClick();
+                              pickSurface(action.onClick);
                             }}
                           >
                             <Icon />
@@ -1938,7 +1972,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                             {browserProfiles.map((profile) => (
                               <MenuItem
                                 key={profile.id}
-                                onClick={() => props.onAddBrowserInProfile(profile.id)}
+                                onClick={() =>
+                                  pickSurface(() => props.onAddBrowserInProfile(profile.id))
+                                }
                               >
                                 <span
                                   className="min-w-0 truncate"
@@ -1959,7 +1995,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                         disabledReason={action.disabledReason}
                         shortcut={action.shortcut}
                         {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
-                        onClick={action.onClick}
+                        onClick={() => pickSurface(action.onClick)}
                       >
                         <Icon />
                         {messages(action.label)}

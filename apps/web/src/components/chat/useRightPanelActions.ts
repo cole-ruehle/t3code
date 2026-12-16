@@ -26,6 +26,7 @@ import {
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
+  openAddMenu,
   selectSelectedRightPanelSurface,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
@@ -371,6 +372,13 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
 
   const shortcuts = {
     "rightPanel.toggle": () => toggleRightPanel(),
+    // The open panel answers ⌘T itself, so a second press can switch its menu to "below".
+    "rightPanel.new": ({ event }) => {
+      if (!activeThreadRef || rightPanelOpen) return false;
+      if (event.repeat) return;
+      openAddMenu(activeThreadRef);
+      dockFloatingPreviewInPanel(activeThreadRef);
+    },
     "rightPanel.toggleMaximized": ({ event }) => {
       if (!event.repeat) toggleRightPanelMaximized();
     },

@@ -23547,5 +23547,9 @@
   "9d72616168a15185": "Move to bottom",
   "c91ec63c9409a518": "Move to top",
   "f932bce9e13d1a1a": "Resize panes",
-  "f88251e05e22c8aa": "Right Panel: Move Tab to Other Pane"
+  "f88251e05e22c8aa": "Right Panel: Move Tab to Other Pane",
+  "afd35032e88d0e97": "Add panel tab",
+  "12ad1d00b9072a94": "Add panel tab below",
+  "0b1249492c9079bc": "Add below",
+  "aa38779e776a4eb8": "Add above"
 }
