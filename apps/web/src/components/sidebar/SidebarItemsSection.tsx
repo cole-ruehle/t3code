@@ -4,7 +4,8 @@ import type { ThreadId } from "@t3tools/contracts";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
-import { HouseIcon } from "lucide-react";
+import { HouseIcon, LibraryBigIcon, ZapIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -37,32 +38,54 @@ function useCloseMobileSidebar() {
 
 export function SidebarHomeRow() {
   const gt = useGT();
+  const needsYou = countNeedsYou(useEnvironmentItems());
+  return (
+    <>
+      <SidebarNavRow to="/" icon={<HouseIcon />}>
+        <T context="the home screen">Home</T>
+        {needsYou > 0 ? (
+          <span
+            className="ms-auto min-w-4.5 rounded-full bg-warning px-1 text-center text-2xs leading-4.5 font-semibold text-white tabular-nums"
+            aria-label={gt`${{ count: needsYou }} need you`}
+          >
+            {needsYou}
+          </span>
+        ) : null}
+      </SidebarNavRow>
+      <SidebarNavRow to="/automations" icon={<ZapIcon />}>
+        <T>Automations</T>
+      </SidebarNavRow>
+      <SidebarNavRow to="/library" icon={<LibraryBigIcon />}>
+        <T context="sidebar link to what agents remember and saved docs">Library</T>
+      </SidebarNavRow>
+    </>
+  );
+}
+
+function SidebarNavRow(props: {
+  to: "/" | "/automations" | "/library";
+  icon: ReactNode;
+  children: ReactNode;
+}) {
   const navigate = useNavigate();
   const closeMobile = useCloseMobileSidebar();
-  const active = useLocation({ select: (location) => location.pathname === "/" });
-  const needsYou = countNeedsYou(useEnvironmentItems());
+  const active = useLocation({ select: (location) => location.pathname === props.to });
   return (
     <button
       type="button"
       aria-current={active ? "page" : undefined}
       onClick={() => {
         closeMobile();
-        void navigate({ to: "/" });
+        void navigate({ to: props.to });
       }}
-      className={cn(ROW_CLASS, "h-8 px-2", rowTone(active))}
+      className={cn(
+        ROW_CLASS,
+        "h-8 px-2 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon-muted",
+        rowTone(active),
+      )}
     >
-      <HouseIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
-      <span className="min-w-0 flex-1 truncate">
-        <T context="the home screen">Home</T>
-      </span>
-      {needsYou > 0 ? (
-        <span
-          className="min-w-4.5 rounded-full bg-warning px-1 text-center text-2xs leading-4.5 font-semibold text-white tabular-nums"
-          aria-label={gt`${{ count: needsYou }} need you`}
-        >
-          {needsYou}
-        </span>
-      ) : null}
+      {props.icon}
+      <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{props.children}</span>
     </button>
   );
 }
