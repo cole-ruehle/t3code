@@ -2,8 +2,11 @@ import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   isProviderAvailable,
+  type Item,
+  type ItemError,
   ItemThreadError,
   type ModelSelection,
+  type ProjectId,
   ProviderDriverKind,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -12,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
+import * as ItemTaskLauncher from "../items/ItemTaskLauncher.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -40,6 +44,8 @@ export interface IntakeStep<A> {
 export interface TriageInput {
   readonly conversation: IntakeConversation;
   readonly projects: ReadonlyArray<TriageProject>;
+  /** My enabled rules for this message's source, in order. */
+  readonly rules: ReadonlyArray<string>;
   /** The sample workspace triages and drafts from fixtures, without a model. */
   readonly sample: boolean;
 }
@@ -59,6 +65,12 @@ export class IntakeAgents extends Context.Service<
   IntakeAgents,
   {
     readonly projects: Effect.Effect<ReadonlyArray<TriageProject>>;
+    /** My project whose repository is this GitHub one, matched case-insensitively. */
+    readonly projectForGitHubRepository: (
+      owner: string,
+      name: string,
+    ) => Effect.Effect<ProjectId | null>;
+    readonly launchTask: (input: ItemTaskLauncher.ItemTaskInput) => Effect.Effect<Item, ItemError>;
     /** One prompt in, one text reply out, no tools: on the cheapest model or a better one. */
     readonly generate: Generate;
     readonly triage: (
@@ -85,6 +97,11 @@ const failed = (detail: string) => (cause: unknown) =>
 const noModel: Generate = () =>
   Effect.fail(new ItemThreadError({ detail: "Only the sample workspace drafts without a model." }));
 
+const noProject: IntakeAgents["Service"]["projectForGitHubRepository"] = () => Effect.succeed(null);
+
+const noTasks: IntakeAgents["Service"]["launchTask"] = () =>
+  Effect.fail(new ItemThreadError({ detail: "The sample workspace starts no tasks." }));
+
 /**
  * Triage and drafting are one-shot text generation: the model sees the conversation as untrusted
  * text and has no tools, so nothing in a message can make it act.
@@ -100,7 +117,7 @@ const makeSteps = Effect.fn("IntakeAgents.makeSteps")(function* (generate: Gener
     const prompt = buildTriagePrompt({ ...input, frameId: yield* frameId });
     if (input.sample) {
       const result = stubTriage(input.conversation);
-      const reply = `decision: ${result.decision}\nneed: ${result.need ?? "-"}\nreason: ${result.reason}`;
+      const reply = `decision: ${result.decision}\nneed: ${result.need ?? "-"}\npr: ${result.pr ?? "-"}\nreason: ${result.reason}`;
       return { result, transcript: transcriptOf(SAMPLE_MODEL, prompt, reply) };
     }
     const { model, reply } = yield* generate("cheap", prompt);
@@ -136,6 +153,7 @@ const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const projects = yield* ProjectService.ProjectService;
+  const tasks = yield* ItemTaskLauncher.ItemTaskLauncher;
 
   // Triage on the cheapest Claude model and drafts on a better one; otherwise the text model.
   const models = Effect.gen(function* () {
@@ -186,6 +204,26 @@ const make = Effect.gen(function* () {
   return IntakeAgents.of({
     ...(yield* makeSteps(generate)),
     generate,
+    launchTask: tasks.launch,
+    projectForGitHubRepository: Effect.fn("IntakeAgents.projectForGitHubRepository")(
+      function* (owner, name) {
+        // Unlike the snapshot, a page resolves identities that are not cached yet.
+        const { projects: page } = yield* projects.listPage({
+          cursor: 0,
+          limit: Number.MAX_SAFE_INTEGER,
+        });
+        const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
+        return (
+          page.find(
+            ({ repositoryIdentity: identity }) =>
+              identity?.provider === "github" &&
+              same(identity.owner, owner) &&
+              same(identity.name, name),
+          )?.id ?? null
+        );
+      },
+      Effect.orElseSucceed(() => null),
+    ),
     projects: projects.snapshot.pipe(
       Effect.map((snapshot) =>
         snapshot.projects
@@ -207,6 +245,8 @@ export const layerSample = Layer.effect(
       ...(yield* makeSteps(noModel)),
       generate: noModel,
       projects: Effect.succeed([]),
+      projectForGitHubRepository: noProject,
+      launchTask: noTasks,
     });
   }),
 );

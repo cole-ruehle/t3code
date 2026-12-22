@@ -19,6 +19,7 @@ import * as Scheduler from "../../scheduling/Scheduler.ts";
 import * as IntakeAgents from "../IntakeAgents.ts";
 import * as ItemIntake from "../ItemIntake.ts";
 import * as SourceEventLog from "../SourceEventLog.ts";
+import * as TriageRuleService from "../TriageRuleService.ts";
 import * as SlackConnection from "./SlackConnection.ts";
 import * as SlackIntake from "./SlackIntake.ts";
 import * as SlackReplies from "./SlackReplies.ts";
@@ -40,7 +41,9 @@ const layer = () =>
     Layer.provide(IntakeAgents.layerSample),
     Layer.provide(layerLibrary(tempLibrary(), fakeEmbedder("fake", 16))),
     Layer.provideMerge(SlackIntake.layer),
-    Layer.provideMerge(Layer.mergeAll(SourceEventLog.layer, ItemService.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(SourceEventLog.layer, ItemService.layer, TriageRuleService.layer),
+    ),
     Layer.provideMerge(
       Layer.effect(
         SlackConnection.SlackConnection,

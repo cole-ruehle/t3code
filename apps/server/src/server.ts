@@ -49,6 +49,7 @@ import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
 import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as SlackConnection from "./comms/slack/SlackConnection.ts";
 import * as SlackReplies from "./comms/slack/SlackReplies.ts";
+import * as TriageRuleService from "./comms/TriageRuleService.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
@@ -798,6 +799,7 @@ const layerServerRestart = Layer.effect(
 // Keep-awake and the relay read Items and presence beside the reactors that write them.
 const layerItemsAndPresence = Layer.mergeAll(
   ItemService.layer.pipe(Layer.provideMerge(HandledDatabase.layer), Layer.provide(Scheduler.layer)),
+  TriageRuleService.layer.pipe(Layer.provide(HandledDatabase.layer)),
   PresenceService.layer.pipe(Layer.provideMerge(layerHostPowerMonitor)),
 );
 

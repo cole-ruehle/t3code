@@ -17,7 +17,9 @@ import * as ItemService from "../items/ItemService.ts";
 import * as LibraryService from "../library/LibraryService.ts";
 import * as IntakeAgents from "./IntakeAgents.ts";
 import type { IntakeConversation } from "./prompts/conversation.ts";
+import { checkedPullRequest, rulesFor } from "./prompts/triage.ts";
 import * as SourceEventLog from "./SourceEventLog.ts";
+import * as TriageRuleService from "./TriageRuleService.ts";
 
 /** A conversation as a source reads it now, and whether it is the sample workspace's. */
 export interface IntakeContext {
@@ -61,6 +63,15 @@ export class ItemIntake extends Context.Service<
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
+// Built only from the checked URL: the message that asked for the review never reaches the agent.
+export const reviewPrompt = (url: string) =>
+  [
+    `Review the GitHub pull request ${url}.`,
+    "- Read the pull request's description, commits and full diff, for example with `gh pr view` and `gh pr diff`.",
+    "- If this repository has a review guide, such as REVIEW.md, CONTRIBUTING.md or AGENTS.md, read it first and review against it.",
+    "- Write the review as a draft in your outcome when you call item_complete. Do not post it: leave no review, comment or approval on GitHub.",
+  ].join("\n");
+
 const GROUNDING_K = 4;
 const QUERY_LIMIT = 1000;
 
@@ -92,6 +103,7 @@ const make = Effect.gen(function* () {
   const sourceLog = yield* SourceEventLog.SourceEventLog;
   const drafter = yield* IntakeAgents.IntakeAgents;
   const library = yield* LibraryService.LibraryService;
+  const triageRules = yield* TriageRuleService.TriageRuleService;
 
   // What my library knows about the newest message and its sender; a library that can't answer
   // leaves the draft ungrounded rather than failing it.
@@ -164,11 +176,18 @@ const make = Effect.gen(function* () {
         externalRef: event.externalRef,
       };
       const known = yield* drafter.projects;
+      // Unreadable rules triage as if there were none rather than losing the message.
+      const rules = yield* triageRules.list.pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("triage rules not read", error).pipe(Effect.as([])),
+        ),
+      );
 
       const triaged = yield* drafter
         .triage({
           conversation: event.conversation,
           projects: known,
+          rules: rulesFor(rules, event.source),
           sample: event.sample,
         })
         .pipe(Effect.result);
@@ -184,7 +203,36 @@ const make = Effect.gen(function* () {
       if (result.decision === "fyi" || result.decision === "drop") {
         return yield* log("dropped", `${result.decision}: ${result.reason}`);
       }
-      if (result.decision === "task") {
+      if (result.decision === "review_pr") {
+        const pr = checkedPullRequest(result.pr, event.conversation);
+        const projectId =
+          pr === null ? null : yield* drafter.projectForGitHubRepository(pr.owner, pr.repo);
+        const launched =
+          pr === null || projectId === null
+            ? null
+            : yield* drafter
+                .launchTask({
+                  source: event.source,
+                  kind: "task",
+                  title: ItemService.clipTitle(
+                    `Review: ${pr.owner}/${pr.repo}#${pr.number} (from ${event.who})`,
+                  ),
+                  externalRef: event.externalRef,
+                  projectId,
+                  prompt: reviewPrompt(pr.url),
+                })
+                .pipe(
+                  Effect.catch((error) =>
+                    Effect.logWarning("review not started", error).pipe(Effect.as(null)),
+                  ),
+                );
+        if (launched !== null) {
+          yield* items.note(launched.id, "triage", transcript, "agent");
+          return yield* log("accepted", "review");
+        }
+      }
+      // A review_pr that fails its checks waits for me like any task.
+      if (result.decision === "task" || result.decision === "review_pr") {
         const project = known.find((candidate) => candidate.id === result.projectId);
         // Message text is untrusted, so a task waits for me to start it instead of launching an agent.
         const item = yield* items.create(

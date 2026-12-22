@@ -17,6 +17,7 @@ import * as SlackConnection from "../comms/slack/SlackConnection.ts";
 import * as SlackIntake from "../comms/slack/SlackIntake.ts";
 import * as SlackReplies from "../comms/slack/SlackReplies.ts";
 import * as SourceEventLog from "../comms/SourceEventLog.ts";
+import * as TriageRuleService from "../comms/TriageRuleService.ts";
 import * as ServerConfig from "../config.ts";
 import * as ItemService from "../items/ItemService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -69,7 +70,9 @@ const layer = () => {
         }),
       ),
     ),
-    Layer.provideMerge(Layer.mergeAll(SourceEventLog.layer, ItemService.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(SourceEventLog.layer, ItemService.layer, TriageRuleService.layer),
+    ),
     Layer.provideMerge(Layer.mergeAll(Scheduler.layer, Digest.layerWebCrypto)),
     Layer.provideMerge(ServerConfig.layerTest(directory, { prefix: "t3-references-" })),
     Layer.provideMerge(layerAt(directory, fakeEmbedder("fake", 64))),

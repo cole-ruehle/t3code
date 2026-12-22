@@ -11,6 +11,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { PermissionRulesTable } from "./PermissionRulesTable";
 import { EmailSourceCard } from "./EmailSourceCard";
 import { SlackSourceCard } from "./SlackSourceCard";
+import { TriageRulesCard } from "./TriageRulesCard";
 
 type AutomationsTab = "sources" | "rules";
 
@@ -67,6 +68,7 @@ export function AutomationsPage() {
             <>
               <SlackSourceCard environmentId={environmentId} />
               <EmailSourceCard environmentId={environmentId} />
+              <TriageRulesCard environmentId={environmentId} />
             </>
           ) : (
             <PermissionRulesTable environmentId={environmentId} />

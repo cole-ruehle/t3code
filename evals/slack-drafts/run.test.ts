@@ -11,6 +11,7 @@ const needsReply = {
   decision: "needs_reply" as const,
   need: "Priya needs a yes or no on Thursday.",
   projectId: null,
+  pr: null,
   reason: "a question",
 };
 

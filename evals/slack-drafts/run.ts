@@ -52,7 +52,7 @@ await Effect.runPromise(
       for (let sample = 1; sample <= samples; sample++) {
         const frameId = `eval${sample}`;
         const triageReply = yield* ask(
-          buildTriagePrompt({ conversation: entry.conversation, projects, frameId }),
+          buildTriagePrompt({ conversation: entry.conversation, projects, rules: [], frameId }),
         );
         const triage = Result.isSuccess(triageReply) ? parseTriageReply(triageReply.success) : null;
         const draftReply =

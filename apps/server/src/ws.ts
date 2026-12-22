@@ -170,6 +170,7 @@ import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
 import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as SlackConnection from "./comms/slack/SlackConnection.ts";
 import * as SlackReplies from "./comms/slack/SlackReplies.ts";
+import * as TriageRuleService from "./comms/TriageRuleService.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
@@ -2140,6 +2141,7 @@ export const layerWsRpc = (
       const emailReplies = yield* EmailReplies.EmailReplies;
       const invites = yield* InviteService.InviteService;
       const library = yield* LibraryService.LibraryService;
+      const triageRules = yield* TriageRuleService.TriageRuleService;
       const references = yield* ReferenceService.ReferenceService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -3364,6 +3366,9 @@ export const layerWsRpc = (
         [WS_METHODS.libraryBrowse]: (input) => library.browse(input.collection),
         [WS_METHODS.libraryUsedBy]: (input) =>
           items.usingLibraryEntry(input.id).pipe(Effect.map((found) => ({ items: found }))),
+        [WS_METHODS.triageRulesList]: (_input) => triageRules.list,
+        [WS_METHODS.triageRulesSave]: (input) => triageRules.save(input),
+        [WS_METHODS.triageRulesRemove]: (input) => triageRules.remove(input.id).pipe(Effect.as({})),
         [WS_METHODS.libraryAct]: ({ action }) => {
           switch (action.type) {
             case "createCollection":

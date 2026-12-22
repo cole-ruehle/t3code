@@ -3,7 +3,7 @@ import type { TriageResult } from "./prompts/triage.ts";
 
 interface Fixture {
   readonly pattern: RegExp;
-  readonly triage: Omit<TriageResult, "projectId">;
+  readonly triage: Omit<TriageResult, "projectId" | "pr">;
   readonly draft?: string;
 }
 
@@ -111,10 +111,22 @@ const latestText = (conversation: IntakeConversation) => conversation.messages.a
 const fixtureFor = (conversation: IntakeConversation) =>
   FIXTURES.find((fixture) => fixture.pattern.test(latestText(conversation)));
 
-/** The sample workspace's triage: fixtures, then any question needs a reply. No model call. */
+const PR_LINK = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/;
+
+/** The sample workspace's triage: a PR link, fixtures, then any question needs a reply. No model call. */
 export const stubTriage = (conversation: IntakeConversation): TriageResult => {
+  const pr = PR_LINK.exec(latestText(conversation))?.[0];
+  if (pr !== undefined) {
+    return {
+      decision: "review_pr",
+      need: null,
+      projectId: null,
+      pr,
+      reason: "a PR to review",
+    };
+  }
   const fixture = fixtureFor(conversation);
-  if (fixture !== undefined) return { ...fixture.triage, projectId: null };
+  if (fixture !== undefined) return { ...fixture.triage, projectId: null, pr: null };
   const latest = conversation.messages.at(-1);
   const text = latestText(conversation).replace(/\s+/g, " ").trim();
   return text.includes("?")
@@ -122,9 +134,10 @@ export const stubTriage = (conversation: IntakeConversation): TriageResult => {
         decision: "needs_reply",
         need: `${latest?.author ?? "Someone"} asked: "${text.length > 140 ? `${text.slice(0, 139)}…` : text}"`,
         projectId: null,
+        pr: null,
         reason: "a question",
       }
-    : { decision: "fyi", need: null, projectId: null, reason: "nothing asked" };
+    : { decision: "fyi", need: null, projectId: null, pr: null, reason: "nothing asked" };
 };
 
 export const stubDraft = (conversation: IntakeConversation, instruction: string | null) => {

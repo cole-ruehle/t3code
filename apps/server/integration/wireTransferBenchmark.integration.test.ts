@@ -193,6 +193,7 @@ import * as PermissionPolicy from "../src/permissions/PermissionPolicy.ts";
 import * as PermissionReview from "../src/permissions/PermissionReview.ts";
 import * as SlackConnection from "../src/comms/slack/SlackConnection.ts";
 import * as SlackReplies from "../src/comms/slack/SlackReplies.ts";
+import * as TriageRuleService from "../src/comms/TriageRuleService.ts";
 import * as EmailConnection from "../src/comms/email/EmailConnection.ts";
 import * as EmailReplies from "../src/comms/email/EmailReplies.ts";
 import * as InviteService from "../src/comms/email/InviteService.ts";
@@ -1402,6 +1403,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(EmailReplies.EmailReplies)({}),
         Layer.mock(InviteService.InviteService)({}),
         Layer.mock(LibraryService.LibraryService)({}),
+        Layer.mock(TriageRuleService.TriageRuleService)({}),
         Layer.mock(ReferenceService.ReferenceService)({}),
         Workflows.layerDisabled,
         Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),

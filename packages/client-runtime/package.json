@@ -418,6 +418,10 @@
       "types": "./src/state/library.ts",
       "default": "./src/state/library.ts"
     },
+    "./state/triageRules": {
+      "types": "./src/state/triageRules.ts",
+      "default": "./src/state/triageRules.ts"
+    },
     "./state/slack": {
       "types": "./src/state/slack.ts",
       "default": "./src/state/slack.ts"

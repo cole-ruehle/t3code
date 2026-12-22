@@ -75,6 +75,7 @@ export * from "./presence.ts";
 export * from "./slack.ts";
 export * from "./email.ts";
 export * from "./library.ts";
+export * from "./triageRules.ts";
 export * from "./milestones.ts";
 export * from "./workflow.ts";
 export * from "./worktreeMcp.ts";

@@ -18,6 +18,7 @@ import { fakeEmbedder, layerLibrary, tempLibrary } from "../../library/Library.t
 import * as Scheduler from "../../scheduling/Scheduler.ts";
 import * as IntakeAgents from "../IntakeAgents.ts";
 import * as SourceEventLog from "../SourceEventLog.ts";
+import * as TriageRuleService from "../TriageRuleService.ts";
 import * as EmailConnection from "./EmailConnection.ts";
 import * as EmailIntake from "./EmailIntake.ts";
 import * as EmailReplies from "./EmailReplies.ts";
@@ -30,7 +31,9 @@ const layer = () =>
     Layer.provide(IntakeAgents.layerSample),
     Layer.provide(layerLibrary(tempLibrary(), fakeEmbedder("fake", 16))),
     Layer.provideMerge(EmailIntake.layer),
-    Layer.provideMerge(Layer.mergeAll(SourceEventLog.layer, ItemService.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(SourceEventLog.layer, ItemService.layer, TriageRuleService.layer),
+    ),
     Layer.provideMerge(
       Layer.effect(
         EmailConnection.EmailConnection,

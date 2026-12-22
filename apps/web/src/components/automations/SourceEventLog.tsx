@@ -35,6 +35,7 @@ function useReasonLabels(): Record<string, string> {
     auto_reply: gt`Automated email`,
     drafted: gt`Reply drafted`,
     task: gt`Task started`,
+    review: gt`PR review started`,
     triage_failed: gt`Triage failed`,
     invite: gt`Meeting invite`,
     calendar_reply: gt`Calendar reply`,

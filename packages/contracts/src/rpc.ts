@@ -545,6 +545,13 @@ import {
   LibraryUsedByResult,
 } from "./library.ts";
 import {
+  TriageRule,
+  TriageRuleError,
+  TriageRuleRemoveInput,
+  TriageRuleSaveInput,
+  TriageRulesListInput,
+} from "./triageRules.ts";
+import {
   PresencePingInput,
   PresenceSetInput,
   PresenceState,
@@ -790,6 +797,10 @@ export const WS_METHODS = {
   libraryUsedBy: "library.usedBy",
   libraryAct: "library.act",
   librarySetUpGardener: "library.setUpGardener",
+
+  triageRulesList: "triageRules.list",
+  triageRulesSave: "triageRules.save",
+  triageRulesRemove: "triageRules.remove",
 
   presenceSubscribe: "presence.subscribe",
   presencePing: "presence.ping",
@@ -2902,6 +2913,26 @@ const WsLibrarySetUpGardenerRpc = Rpc.make(WS_METHODS.librarySetUpGardener, {
   error: Schema.Union([ScheduledTaskError, ItemError, EnvironmentAuthorizationError]),
 });
 
+const TriageRuleRpcError = Schema.Union([TriageRuleError, EnvironmentAuthorizationError]);
+
+const WsTriageRulesListRpc = Rpc.make(WS_METHODS.triageRulesList, {
+  payload: TriageRulesListInput,
+  success: Schema.Array(TriageRule),
+  error: TriageRuleRpcError,
+});
+
+const WsTriageRulesSaveRpc = Rpc.make(WS_METHODS.triageRulesSave, {
+  payload: TriageRuleSaveInput,
+  success: TriageRule,
+  error: TriageRuleRpcError,
+});
+
+const WsTriageRulesRemoveRpc = Rpc.make(WS_METHODS.triageRulesRemove, {
+  payload: TriageRuleRemoveInput,
+  success: Schema.Struct({}),
+  error: TriageRuleRpcError,
+});
+
 const WsPresenceSubscribeRpc = Rpc.make(WS_METHODS.presenceSubscribe, {
   payload: PresenceSubscribeInput,
   success: PresenceState,
@@ -3142,6 +3173,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsLibraryUsedByRpc,
   WsLibraryActRpc,
   WsLibrarySetUpGardenerRpc,
+  WsTriageRulesListRpc,
+  WsTriageRulesSaveRpc,
+  WsTriageRulesRemoveRpc,
   WsPresenceSubscribeRpc,
   WsPresencePingRpc,
   WsPresenceSetRpc,

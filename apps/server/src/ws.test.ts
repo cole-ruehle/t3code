@@ -187,6 +187,7 @@ import * as PermissionPolicy from "./permissions/PermissionPolicy.ts";
 import * as PermissionReview from "./permissions/PermissionReview.ts";
 import * as SlackConnection from "./comms/slack/SlackConnection.ts";
 import * as SlackReplies from "./comms/slack/SlackReplies.ts";
+import * as TriageRuleService from "./comms/TriageRuleService.ts";
 import * as EmailConnection from "./comms/email/EmailConnection.ts";
 import * as EmailReplies from "./comms/email/EmailReplies.ts";
 import * as InviteService from "./comms/email/InviteService.ts";
@@ -1700,6 +1701,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(EmailReplies.EmailReplies)({}),
   Layer.mock(InviteService.InviteService)({}),
   Layer.mock(LibraryService.LibraryService)({}),
+  Layer.mock(TriageRuleService.TriageRuleService)({}),
   Layer.mock(ReferenceService.ReferenceService)({}),
   Workflows.layerDisabled,
   Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),

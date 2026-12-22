@@ -48,14 +48,14 @@ const make = Effect.gen(function* () {
     `,
   });
 
-  // Intake logs `drafted` and `task` when it makes an Item; every drop counts, filtered or triaged.
+  // Intake logs `drafted`, `task` or `review` when it makes an Item; every drop counts, filtered or triaged.
   const readCounts = SqlSchema.findAll({
     Request: Schema.Struct({ source: Schema.String, since: Schema.String }),
     Result: SourceCounts,
     execute: ({ source, since }) => sql`
       SELECT
         COUNT(*) FILTER (WHERE decision = 'accepted' AND reason = 'drafted') AS drafted,
-        COUNT(*) FILTER (WHERE decision = 'accepted' AND reason = 'task') AS tasks,
+        COUNT(*) FILTER (WHERE decision = 'accepted' AND reason IN ('task', 'review')) AS tasks,
         COUNT(*) FILTER (WHERE decision = 'dropped') AS dropped
       FROM source_events WHERE source = ${source} AND at >= ${since}
     `,
