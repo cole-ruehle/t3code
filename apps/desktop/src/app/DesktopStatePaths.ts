@@ -18,7 +18,7 @@ export function resolveDesktopBaseDir(input: {
 }): string {
   // The packaged fork keeps its own home so it never opens the official app's live database.
   return Option.getOrElse(normalizeConfiguredBaseDir(input.t3Home), () =>
-    input.joinPath(input.homeDirectory, input.isDevelopment ? ".t3" : ".t3-fork"),
+    input.joinPath(input.homeDirectory, input.isDevelopment ? ".t3" : ".colecode"),
   );
 }
 
