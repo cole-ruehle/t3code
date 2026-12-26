@@ -100,4 +100,4 @@ The last matching rule in `keybindings.json` wins, even across different command
 
 ## Desktop quit shortcut
 
-`Cmd+Q` (macOS) or `Ctrl+Q` (Windows/Linux) defaults to **Hold** mode: hold for 1.2 seconds or press twice within 500 ms. Change this in **Settings → General → Confirmations → Quit shortcut** to **Direct** or **Double press**. Quitting from the application menu always exits immediately.
+`Cmd+Q` (macOS) or `Ctrl+Q` (Windows/Linux) quits right away (**Direct**). To guard against accidental quits, choose **Hold** (hold for 1.2 seconds or press twice within 500 ms) or **Double press** in **Settings → General → Confirmations → Quit shortcut**. Quitting from the application menu always exits immediately.
