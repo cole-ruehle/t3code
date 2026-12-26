@@ -1,6 +1,6 @@
 # Welcome page
 
-The Welcome page runs on a fresh local installation to help you verify an agent, optionally import existing projects and conversations, and connect the mobile app. Only one ready agent is required to start.
+The Welcome page runs on a fresh local installation to help you verify an agent, and optionally import existing projects and conversations. Only one ready agent is required to start.
 
 - On a fresh desktop install, it first offers an optional sign-in to T3 Connect. Signing in opens T3 Connect setup, where you choose what to share. **Skip for now** goes straight to agent setup, and you can sign in later from the bottom of the Settings sidebar.
 - Reopen it anytime from **Settings → About → Welcome page → Open**.
@@ -25,11 +25,7 @@ Codex on another device shows a code instead: copy it, then enter it on the page
 - **Desktop CLI**: Click **Add to PATH** if the `t3` command isn't yet on your shell `PATH`.
 - **From a chat**: When an agent is not installed or not signed in, its banner offers **Set up**, which opens this page with that agent's setup started.
 
-Projects and the phone open once one agent is ready. Click **Start** then, or **Start without an agent** to enter the app immediately.
-
-## Phone
-
-Select **Set up** to scan the QR code for iOS or Android, then sign in to T3 Connect on both devices. If T3 Connect is unavailable or disabled by policy, pair with a code from **Settings → Sharing & access**.
+Projects open once one agent is ready. Click **Start** then, or **Start without an agent** to enter the app immediately.
 
 ## Projects and conversation import
 

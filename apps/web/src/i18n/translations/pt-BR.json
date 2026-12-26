@@ -7558,13 +7558,6 @@
   "0bafdf01b3799538": "Fazer commit",
   "2d786f6466f42ba1": "Abortar",
   "809d74fd98dd8b0f": "Fazer checkout do branch de feature e continuar",
-  "cfb1a85746fe42a4": "Dando estrela…",
-  "567b7f461cf778d0": "Obrigado pela estrela!",
-  "db949852ac5b4c41": "Isso ajuda muito o T3 Code a crescer.",
-  "3c5be802ccc64b05": "Abrir o GitHub",
-  "dd3a8796f47ecdb8": "Está gostando do T3 Code?",
-  "99020a2649fd8ba8": "Dê uma estrela no GitHub para nos contar!",
-  "0bd1b8f50cb4b363": "Dar estrela no GitHub",
   "a9c009ddc444e832": "Dispensar",
   "6df5a5badc04a75a": "Este computador está desligado",
   "ae659281075cedc6": "Nenhum computador conectado",
@@ -13450,11 +13443,6 @@
     ]
   ],
   "7f07dbeb56cf7789": ["Não foi possível verificar os projetos novamente. ", ["error"]],
-  "37594e7aadec2c39": "Celular",
-  "a561dea696a57dbd": "App do T3 Code para iPhone e Android",
-  "d555ef79e7e50037": "Verificar o T3 Connect",
-  "13cf23e550bff7c3": "O T3 Connect está ativado, mas o app não consegue acessar este computador.",
-  "2a87380f9cfca8b4": "Conectado. Compartilhe este computador para que o app consiga acessá-lo.",
   "cbd74fb932556cd7": "Revise o comando e pressione Enter para executá-lo.",
   "e0d076c5eb27f9e9": "Não foi possível abrir o terminal de configuração.",
   "3bc215a0bf819a72": "Preparando o comando...",
@@ -13501,26 +13489,6 @@
   ],
   "e91952ce5869d80c": "agora",
   "216ab7514aea1d61": "Começar sem agente",
-  "b089e0792d542bed": [
-    "O T3 Code coleta dados de uso do produto pseudonimizados para melhorar o app. Para recusar, consulte a",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "política de privacidade"
-    },
-    "."
-  ],
-  "b33f35083757b42c": [
-    "Consulte a",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "política de privacidade"
-    },
-    "."
-  ],
   "f77d000c0710f066": "Ativar",
   "867aad9fa51d58df": "Configurar todos",
   "d45aa3e45e1f98e3": [
@@ -13559,12 +13527,6 @@
       "v": "v"
     }
   ],
-  "0070a15f6b693068": "Use o T3 Code no seu celular",
-  "37c66042ce1906da": "Escaneie com o celular para baixar o app.",
-  "1b4364ef89b07f35": "Não foi possível verificar o T3 Connect.",
-  "7b10d40dd15938e5": "Seu celular consegue acessar este computador. Entre no app com a mesma conta.",
-  "8330812e7b81f020": "O T3 Connect está ativado neste computador. Entre no app com a mesma conta.",
-  "b625d6ba3be34a56": "Entre no T3 Connect aqui e depois no app com a mesma conta.",
   "fc05a3512bf05489": "Verificando…",
   "8ea6b18a95b11d41": [
     "Execute",
@@ -17732,9 +17694,6 @@
   "30744965b7824336": "Desativado",
   "67b629d0f2dcabdb": "Quando eu pedir",
   "7649181bd2173f19": "Automático",
-  "a0027242afc82925": "Os agentes não enviam feedback para a equipe do T3.",
-  "a5660eb857f3a3e2": "Quando você pede, os agentes mostram um breve relatório sobre o T3 Code e o enviam para a equipe do T3 se você aprovar.",
-  "f3bab99c3035d8e4": "Os agentes também relatam por conta própria os problemas que encontram no T3 Code, como uma ferramenta do T3 que falhou.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Agrupa as threads da barra lateral em pastas de projeto. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
   "ccc1e5c173b087a2": "Barra lateral sem graça (agrupar por projeto)",
@@ -17760,8 +17719,6 @@
   "a9a30551ce8c448f": "Hosts de dispositivos Simlock",
   "852caba091be79ab": "No Mac, clona novos worktrees a partir de um checkout em cache na pasta T3 home em vez de gravar cada arquivo. Usa o checkout normal do Git quando não consegue. Desativar exclui o cache.",
   "eaa192350a5a77de": "Checkout rápido de worktree",
-  "c883c4e2a030429c": "As máquinas selecionadas usam modos diferentes de feedback dos agentes.",
-  "81db114dcfa23e26": "Feedback dos agentes",
   "ec7623deed751c05": [
     "Compartilhe uma thread com um convidado que a acompanha ao vivo no navegador e envia mensagens que você aprova. Requer T3 Connect: entre e vincule esta máquina em",
     " ",
@@ -18015,10 +17972,6 @@
   "0be6b2546df12f66": "Parar",
   "7dbd7e8943e8931f": "Abrindo microfone…",
   "efa31f38b611e912": "Não foi possível reproduzir esta gravação. Tente gravar novamente.",
-  "5e863511e8af63b1": "iPhone e iPad",
-  "9c44d877725e13a7": "Conecte-se ao seu servidor pelo celular ou tablet.",
-  "a70037f5ab490816": ["Link da ", ["store"]],
-  "cdcdc54a444a3636": "Escaneie com a câmera do celular.",
   "3f2d35c74165d3fb": [
     "Não recomendamos gerenciar várias contas ",
     {
@@ -19464,7 +19417,7 @@
     ["organization"],
     ". Algumas configurações e recursos seguem a política dela."
   ],
-  "f21837892a7c1322": "Veja seus agentes, importe projetos e configure seu celular.",
+  "797e1de9bb2deae5": "Veja seus agentes e importe projetos.",
   "4caaafb5bd6e5556": "Jurídico",
   "3f03f3e80b3c8c28": "Como tratamos seus dados, incluindo os dados de uso do produto pseudonimizados que o T3 Code coleta.",
   "839480a750be0623": ["Como tratamos seus dados. ", ["telemetryOff"]],
@@ -21471,15 +21424,12 @@
   "44d8a71d6a8af6ff": "canal de versões estável latest nightly pré-lançamento",
   "57e546f4a6e5972e": "Comando t3",
   "53950e7deed2d40e": "cli terminal shell path instalar linha de comando",
-  "91b2507cf21becbe": "App móvel",
-  "9fd00997254ee3c0": "celular tablet iPhone iPad iOS Android App Store Google Play QR",
   "85f5f7c3376675f8": "Página de boas-vindas",
   "52cc0414cbdbfbcf": "integração configuração primeira execução primeiros passos agentes importar projetos",
   "c3bdc69d53bbc007": "Política de privacidade",
   "0c46d104588a93ed": "telemetria analytics dados de uso rastreamento legal desativar",
   "4a235d1b7925d25e": "OTel OTLP telemetria exportar endpoints logs traces métricas Grafana",
   "ed563ada609c0b4a": "logs traces processos histórico de recursos falhas spans cpu memória",
-  "6d39b0ef101b8992": "relatório bug problema t3 equipe enviar feedback agentes ferramentas automático quando eu pedir",
   "5201b8c26ff58c79": "atalhos de teclado teclas de atalho comandos bindings json",
   "fd99201d73f2bd1d": "janela captura captura de tela",
   "e3a45cb8f4591ace": "Incluir texto do app",
