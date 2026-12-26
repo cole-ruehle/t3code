@@ -705,7 +705,15 @@
       const desktopBaseName = window.desktopBridge?.getAppBranding?.()?.baseName;
       if (desktopBaseName) {
         document.getElementById("boot-shell-card").ariaLabel = `${desktopBaseName} splash screen`;
-        document.getElementById("boot-shell-logo").alt = desktopBaseName;
+        const logo = document.getElementById("boot-shell-logo");
+        logo.alt = desktopBaseName;
+        // A renamed build shows its name instead of T3's icon.
+        if (desktopBaseName !== "T3 Code") {
+          const name = document.createElement("p");
+          name.textContent = desktopBaseName;
+          name.style.font = "600 20px system-ui, sans-serif";
+          logo.replaceWith(name);
+        }
       }
       const migrationLabel = document.getElementById("boot-shell-progress");
       const readMigrationProgress = window.desktopBridge?.getDatabaseMigrationProgress;

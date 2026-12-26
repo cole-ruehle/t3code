@@ -1,6 +1,22 @@
 import type { SVGProps } from "react";
 
+import { APP_BASE_NAME } from "../branding";
+
+// A renamed build (such as a fork) shows its own initials instead of T3's logo.
+const MONOGRAM = (APP_BASE_NAME.match(/[A-Z0-9]/g) ?? [APP_BASE_NAME.slice(0, 2)])
+  .join("")
+  .slice(0, 3);
+
 export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
+  if (APP_BASE_NAME !== "T3 Code") {
+    return (
+      <svg {...props} viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <text x="50" y="52" textAnchor="middle" fontSize="60" fontWeight="700" fill="currentColor">
+          {MONOGRAM}
+        </text>
+      </svg>
+    );
+  }
   return (
     <svg {...props} viewBox="15.5309 37 94.3941 56.96" xmlns="http://www.w3.org/2000/svg">
       <path
