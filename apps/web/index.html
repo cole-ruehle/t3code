@@ -702,6 +702,11 @@
       </div>
     </div>
     <script>
+      const desktopBaseName = window.desktopBridge?.getAppBranding?.()?.baseName;
+      if (desktopBaseName) {
+        document.getElementById("boot-shell-card").ariaLabel = `${desktopBaseName} splash screen`;
+        document.getElementById("boot-shell-logo").alt = desktopBaseName;
+      }
       const migrationLabel = document.getElementById("boot-shell-progress");
       const readMigrationProgress = window.desktopBridge?.getDatabaseMigrationProgress;
       if (readMigrationProgress && migrationLabel) {

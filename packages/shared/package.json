@@ -300,6 +300,10 @@
       "types": "./src/qrCode.ts",
       "import": "./src/qrCode.ts"
     },
+    "./brandName": {
+      "types": "./src/brandName.ts",
+      "import": "./src/brandName.ts"
+    },
     "./cliArgs": {
       "types": "./src/cliArgs.ts",
       "import": "./src/cliArgs.ts"

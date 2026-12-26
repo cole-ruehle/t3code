@@ -86,7 +86,7 @@ export class DesktopEnvironment extends Context.Service<
   }
 >()("@t3tools/desktop/app/DesktopEnvironment") {}
 
-const APP_BASE_NAME = "ColeCode";
+export const APP_BASE_NAME = "ColeCode";
 
 function resolveDesktopAppStageLabel(input: {
   readonly isDevelopment: boolean;

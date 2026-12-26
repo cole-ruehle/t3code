@@ -75,6 +75,7 @@ vi.mock("electron", () => ({
   systemPreferences: { getMediaAccessStatus, askForMediaAccess },
 }));
 
+import { APP_BASE_NAME } from "../app/DesktopEnvironment.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as BrowserSession from "./BrowserSession.ts";
@@ -591,7 +592,7 @@ describe("BrowserSession", () => {
       // Only the microphone is blocked, so the message does not send the user looking for Camera.
       assert.strictEqual(
         showMessageBox.mock.calls[2]?.[0].message,
-        "macOS blocked T3 Code from using your microphone",
+        `macOS blocked ${APP_BASE_NAME} from using your microphone`,
       );
       assert.isFalse(yield* requestMedia("https://second.test/", ["video", "audio"]));
       assert.strictEqual(showMessageBox.mock.calls.length, 3);
